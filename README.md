@@ -27,7 +27,7 @@ Relvia 连接 MySQL 数据库，并使用本地 SQLite 数据库存储连接配�
 
 ## 快速开始
 
-开发需要 Go 1.26.12 或更高版本、Node.js 22 和 npm。安装 [Task](https://taskfile.dev) 后，在仓库根目录运行以下命令。
+开发需要 Go 1.26.12 或更高版本、Node.js 26.15.1 和 npm 11.21.3。安装 [Task](https://taskfile.dev) 后，在仓库根目录运行以下命令。
 
 ```sh
 task setup   # 安装 Go 与前端依赖

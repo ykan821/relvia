@@ -10,7 +10,7 @@ Open an issue for discussion first when the change involves a new database drive
 
 ## Development setup
 
-Prerequisites: Go 1.26+, Node.js 22, npm. The [Task](https://taskfile.dev) runner is optional but recommended.
+Prerequisites: Go 1.26+, Node.js 26.15.1, npm 11.21.3. The [Task](https://taskfile.dev) runner is optional but recommended.
 
 ```sh
 task setup   # install Go and frontend dependencies
@@ -22,7 +22,7 @@ See [docs/development.md](docs/development.md) for native commands, builds, inte
 
 ### 中文快速开始
 
-前置要求：Go 1.26+、Node.js 22、npm，可选安装 [Task](https://taskfile.dev)。`task setup` 安装依赖；`task dev` 启动本地服务，然后访问 http://127.0.0.1:5173；`task check` 运行格式检查、ESLint、设计审计、单元测试与构建。原生命令、构建与常见问题见 [docs/development.md](docs/development.md)。
+前置要求：Go 1.26+、Node.js 26.15.1、npm 11.21.3，可选安装 [Task](https://taskfile.dev)。`task setup` 安装依赖；`task dev` 启动本地服务，然后访问 http://127.0.0.1:5173；`task check` 运行格式检查、ESLint、设计审计、单元测试与构建。原生命令、构建与常见问题见 [docs/development.md](docs/development.md)。
 
 ## Pull requests
 

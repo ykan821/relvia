@@ -2,6 +2,10 @@
   "name": "relvia-frontend",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "26.15.1",
+    "npm": "11.21.3"
+  },
   "scripts": {
     "dev": "vite",
     "bench:grid": "node scripts/grid-bench.mjs",

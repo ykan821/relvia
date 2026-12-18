@@ -29,7 +29,7 @@ Other platforms have not been tested yet. The backend is Go; the frontend is Vue
 
 ## Quick start
 
-You need Go 1.26.12 or later, Node.js 22, and npm. To use the commands below, install [Task](https://taskfile.dev) and run them from the repository root.
+You need Go 1.26.12 or later, Node.js 26.15.1, and npm 11.21.3. To use the commands below, install [Task](https://taskfile.dev) and run them from the repository root.
 
 ```sh
 task setup   # install Go and frontend dependencies

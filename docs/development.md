@@ -7,9 +7,11 @@ This guide covers building and running Relvia from a clean checkout. The `task` 
 | Tool | Version | Notes |
 |---|---|---|
 | Go | 1.26+ | matches `go.mod` |
-| Node.js | 22 | 25 has also been verified to work |
-| npm | 10+ | ships with Node |
+| Node.js | 26.15.1 | CI reads `frontend/.nvmrc` |
+| npm | 11.21.3 | Use the npm bundled with this Node release |
 | Task (optional) | 3.x | task runner; install via your package manager |
+
+Run `nvm use` from `frontend/` if you use nvm on Unix. When upgrading Node, update `frontend/.nvmrc` and both engine versions in `frontend/package.json` together, then refresh the lockfile and run `task check`.
 
 Web development requires no desktop tooling. The Taskfile has been verified with Task 3.55.0. The native commands in this guide assume a POSIX shell (Git Bash on Windows); on PowerShell, use the equivalent syntax and add the `.exe` suffix to `-o` targets.
 
@@ -130,8 +132,8 @@ The web service has **no authentication**. The default listen address is loopbac
 - **Built server serves a blank page** — the frontend build has not run since the clone; run `npm --prefix frontend run build` first.
 - **`go test -race` fails to build on Windows** — install a C toolchain (MinGW-w64), or rely on CI for race coverage.
 
-## Verified environments
+## Environment history
 
 - Windows 11 x64: Go 1.26.11, Node 25.1.0 / npm 11.6.2 — full `task check` equivalent, builds, dev lifecycle, and binary smoke test.
-- Linux: GitHub Actions (ubuntu-latest, Node 22, Go per `go.mod`, MySQL 8.4 service container).
+- Previous Linux CI runs: GitHub Actions (ubuntu-latest, Node 22, Go per `go.mod`, MySQL 8.4 service container).
 - The integration suite has also been run against MySQL 8.0.
