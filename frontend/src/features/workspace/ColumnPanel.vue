@@ -118,17 +118,35 @@ const { draggingName, insertBeforeIndex, placeholderHeight, onRowPointerDown } =
       beforeIndex != null
         ? (shown[beforeIndex]?.name ?? null)
         : (shown[shown.length - 1]?.name ?? null)
-    if (before !== name) emit('reorder', name, before)
+    if (before === name) return
+    ownDrop.value = true
+    emit('reorder', name, before)
+    void nextTick(() => {
+      ownDrop.value = false
+    })
   })
+
+// The panel's own drop must not run the outside-reorder slide below:
+// settle() owns that transition (the ghost slides into the slot) and
+// the spliced layout equals the placeholder's, so no sibling moves.
+// The parent applies the reorder synchronously, so this flag marks
+// the emit's own prop change when the watcher reads it in the same
+// flush; nextTick retires it if no change followed the emit.
+const ownDrop = ref(false)
 
 // A reorder arriving from outside the panel (the grid's header drag)
 // slides the rows into their new slots — the same FLIP animation the
 // panel's own drag runs for its siblings, one 150ms step on both
-// surfaces. Skipped while the panel's own drag runs: its settle owns
-// that transition, and the fixed ghost must not ease.
+// surfaces. The panel's own drop is not that arrival; a metadata
+// turn's reconcile mid-drag also waits — the running drag owns the
+// layout until it settles.
 watch(
   () => props.columnOrder,
   async () => {
+    if (ownDrop.value) {
+      ownDrop.value = false
+      return
+    }
     if (draggingName.value) return
     const container = listEl.value
     if (!container) return
