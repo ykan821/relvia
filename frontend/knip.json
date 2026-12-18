@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": [
+    "scripts/dev.mjs",
+    "scripts/trace-attach.mjs",
+    "scripts/trace-shot.mjs",
+    "scripts/probe-lib.mjs"
+  ],
+  "ignoreExportsUsedInFile": true
+}

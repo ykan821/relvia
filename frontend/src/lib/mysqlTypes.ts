@@ -27,19 +27,6 @@ export const MYSQL_TYPE_OPTIONS: readonly string[] = [
   'set',
 ]
 
-/** The families that accept UNSIGNED — every numeric one. */
-export const NUMERIC_TYPE_FAMILIES: readonly string[] = [
-  'int',
-  'bigint',
-  'tinyint',
-  'smallint',
-  'mediumint',
-  'decimal',
-  'numeric',
-  'float',
-  'double',
-]
-
 /** Whether a column of this type carries magnitude-comparable values
  *  (the grid's right-aligned display convention). Keyword match stays
  *  immune to modifier order ("UNSIGNED BIGINT" vs "BIGINT UNSIGNED" —

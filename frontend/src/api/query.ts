@@ -119,18 +119,6 @@ export interface RowInsert {
   values: CellChange[]
 }
 
-export interface ChangeSet {
-  schema: string
-  table: string
-  key_columns: string[]
-  /** Client-generated idempotency key: a retry of the same committed
-   *  batch replays its stored result instead of executing again. */
-  batch_id?: string
-  updates?: RowUpdate[]
-  deletes?: RowDelete[]
-  inserts?: RowInsert[]
-}
-
 export interface ApplyResult {
   updated_rows: number
   deleted_rows: number

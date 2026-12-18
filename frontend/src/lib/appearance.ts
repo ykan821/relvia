@@ -410,16 +410,6 @@ function applyPack(): void {
   localStorage.setItem(PACK_KEY, pack.value)
 }
 
-export function useThemePack() {
-  return {
-    pack,
-    setPack: (next: ThemePack) => {
-      pack.value = next
-      apply()
-    },
-  }
-}
-
 /** The one theme pick every switcher shares (the settings menu, the
  *  menubar submenu, the search panel): the default palette's
  *  brightness picks and the packs form one namespace. Writing a pack
