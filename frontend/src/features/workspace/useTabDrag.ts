@@ -1,12 +1,11 @@
 /**
  * Pointer drag-to-reorder for the tab strip, browser style — the
  * reorder factory (useReorderDrag) over the strip's own slot rule:
- * the slot follows the ghost's center crossing sibling centers, with
- * Chrome-style anticipation (the slot flips a third of a tab before
- * the geometric 50% — siblings step over while the intent is
- * forming, not after it's proven; the lead applies to every
- * comparison, so both directions anticipate equally). Release moves
- * the tab and persists the order.
+ * the slot follows the ghost's center crossing sibling centers —
+ * the geometric halfway, the rule the grid's header drag states
+ * outright (the swap reads as the tab itself passing halfway over
+ * its neighbor), wherever inside the tab the grab took. Release
+ * moves the tab and persists the order.
  */
 import type { Ref } from 'vue'
 import { useWorkspaceStore } from '@/stores/workspace'
@@ -35,11 +34,10 @@ export function useTabDrag(tabStrip: Ref<HTMLElement | null>): {
       if (!ghost) return null
       const tabs = [...strip.querySelectorAll<HTMLElement>('[data-tab-id]')]
       const base = strip.getBoundingClientRect().left - strip.scrollLeft
-      const lead = drag.placeholderSize.value / 3
       let before = tabs.length
       for (let i = 0; i < tabs.length; i++) {
         if (tabs[i] === ghost) continue // fixed — not in the layout
-        if (center < base + tabs[i].offsetLeft + tabs[i].offsetWidth / 2 + lead) {
+        if (center < base + tabs[i].offsetLeft + tabs[i].offsetWidth / 2) {
           before = i
           break
         }

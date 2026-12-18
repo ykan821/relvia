@@ -1,9 +1,12 @@
 /**
  * Pointer drag-to-reorder for the column panel's rows — the tab
  * strip's vertical sibling (useTabDrag, over the same reorder
- * factory). The slot follows the pointer against the row midlines in
- * viewport coordinates — the list's own scrollTop never enters the
- * comparison.
+ * factory). The slot follows the ghost's center against the row
+ * midlines in viewport coordinates — the halfway rule the grid's
+ * header drag states outright (the swap reads as the row itself
+ * passing halfway over its neighbor), wherever inside the row the
+ * grab took; a pointer-read rule would shift the swap by the grab
+ * offset. The list's own scrollTop never enters the comparison.
  */
 import { watch, type Ref } from 'vue'
 import { useReorderDrag } from './useReorderDrag'
@@ -22,7 +25,7 @@ export function usePanelRowDrag(
   onRowPointerDown: (event: PointerEvent, name: string) => void
 } {
   /** The row's midline in viewport coordinates — the comparison line
-   *  the slot rule walks the pointer against. */
+   *  the slot rule walks the ghost's center against. */
   function midlineOf(row: HTMLElement): number {
     const rect = row.getBoundingClientRect()
     return rect.top + rect.height / 2
@@ -45,7 +48,7 @@ export function usePanelRowDrag(
     axis: 'y',
     scrollStep: 8,
     ignoreSelector: '[data-row-action]',
-    insertionOf: ({ pointer }) => {
+    insertionOf: ({ center }) => {
       const list = listEl.value
       const dragged = drag.draggingId.value
       if (!list || !dragged) return null
@@ -60,8 +63,8 @@ export function usePanelRowDrag(
       // The dragged row is fixed — not in the layout; the rows on
       // either side of its place form two runs of rising midlines, so
       // a bisection finds the first row whose midline lies below the
-      // pointer (the run before the dragged row first: its last
-      // midline rules whether the answer lives there at all).
+      // ghost's center (the run before the dragged row first: its
+      // last midline rules whether the answer lives there at all).
       const { rows, draggedIndex } = pinned
       // A host-side turn can reshape the list mid-drag without moving
       // the child count (a rename reuses the node count) — the dragged
@@ -70,13 +73,13 @@ export function usePanelRowDrag(
       if (draggedIndex < 0) return null
       let lo = 0
       let hi = draggedIndex
-      if (draggedIndex === 0 || pointer >= midlineOf(rows[draggedIndex - 1])) {
+      if (draggedIndex === 0 || center >= midlineOf(rows[draggedIndex - 1])) {
         lo = draggedIndex + 1
         hi = rows.length
       }
       while (lo < hi) {
         const mid = (lo + hi) >> 1
-        if (pointer < midlineOf(rows[mid])) hi = mid
+        if (center < midlineOf(rows[mid])) hi = mid
         else lo = mid + 1
       }
       return lo < rows.length ? lo : null
