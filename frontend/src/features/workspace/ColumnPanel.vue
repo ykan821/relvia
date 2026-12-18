@@ -134,6 +134,15 @@ const { draggingName, insertBeforeIndex, placeholderHeight, onRowPointerDown } =
 // flush; nextTick retires it if no change followed the emit.
 const ownDrop = ref(false)
 
+// Frozen rows carry no drag: the freeze is pane membership — the
+// grid's header drag never crosses the pane boundary, and a panel
+// reorder of a frozen row rearranges nothing the grid shows. The
+// row's own verbs (locate, toggle, freeze, menu) stay.
+function onRowPress(event: PointerEvent, name: string): void {
+  if (pinnedSet.value.has(name)) return
+  onRowPointerDown(event, name)
+}
+
 // A reorder arriving from outside the panel (the grid's header drag)
 // slides the rows into their new slots — the same FLIP animation the
 // panel's own drag runs for its siblings, one 150ms step on both
@@ -230,7 +239,7 @@ const editMenu = ref<{ x: number; y: number } | null>(null)
         :data-col-name="column.name"
         :style="draggingName ? { order: index + 1 } : undefined"
         class="group flex w-full cursor-pointer select-none items-center gap-1.5 rounded px-1.5 py-1.5 text-left hover:bg-foreground/5"
-        @pointerdown="onRowPointerDown($event, column.name)"
+        @pointerdown="onRowPress($event, column.name)"
         @click="emit('locate', column.name)"
         @contextmenu.prevent.stop="
           hiddenSet.has(column.name) || emit('menu', { x: $event.clientX, y: $event.clientY, name: column.name })
