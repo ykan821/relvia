@@ -66,19 +66,18 @@ export function useReorderDrag(io: ReorderDragIO): {
   let liftedEl: HTMLElement | null = null
   let scrollDir = 0
   let scrollFrame = 0
+  // Armed at the drag's start only when the grab's slot is a real
+  // index, and consumed by the flip watcher: the grab's own slot
+  // change carries no shift to animate. A grab that parks past the
+  // end (the list's last item) fires no watcher — the slot stays null
+  // — and the skip must not linger to eat that drag's first real
+  // flip.
+  let skipFirstFlip = false
 
   function itemElements(): HTMLElement[] {
     const container = io.container.value
     if (!container) return []
     return [...container.querySelectorAll<HTMLElement>(`[${io.itemAttribute}]`)]
-  }
-
-  function draggedElement(): HTMLElement | null {
-    const id = draggingId.value
-    if (!id) return null
-    return (
-      itemElements().find((el) => el.dataset[toCamel(io.itemAttribute)] === id) ?? null
-    )
   }
 
   /** `data-tab-id` reads back as `tabId` on the dataset. */
@@ -100,14 +99,20 @@ export function useReorderDrag(io: ReorderDragIO): {
     }
   }
 
-  function liftGhost(): void {
-    const el = draggedElement()
-    if (!el) return
+  /** The lifted item's anchors from the intact layout: the grab
+   *  offset, the ghost's length, the ghost's base. Read before any
+   *  style write — the lift takes the item out of the flow, and the
+   *  drag's first slot rule needs the geometry of where it sat. */
+  function measureGhost(el: HTMLElement): void {
     const rect = el.getBoundingClientRect()
     grabOffset = pointer - (horizontal ? rect.left : rect.top)
     ghostLength = horizontal ? rect.width : rect.height
     ghostBase = horizontal ? rect.left : rect.top
     placeholderSize.value = ghostLength
+  }
+
+  function liftGhost(el: HTMLElement): void {
+    const rect = el.getBoundingClientRect()
     el.style.position = 'fixed'
     el.style.top = rect.top + 'px'
     el.style.left = rect.left + 'px'
@@ -146,6 +151,15 @@ export function useReorderDrag(io: ReorderDragIO): {
   watch(insertBeforeIndex, async (to, from) => {
     const dragId = draggingId.value
     if (!dragId) return
+    // The drag's first slot is the grab: the placeholder replaces the
+    // lifted item exactly, so no sibling moved — and the lift's
+    // transient (the tucked neighbors before the placeholder renders)
+    // never reached the screen; replaying it as a flip would displace
+    // the neighbors at the grab.
+    if (skipFirstFlip) {
+      skipFirstFlip = false
+      return
+    }
     const items = itemElements()
     const key = toCamel(io.itemAttribute)
     // A null slot parks past the end — the slot the tail item would
@@ -299,7 +313,21 @@ export function useReorderDrag(io: ReorderDragIO): {
       draggingId.value = armedId
       document.body.dataset.cursorLock = '1'
       document.body.style.cursor = 'grabbing'
-      liftGhost()
+      // The drag's first slot reads the intact layout and precedes the
+      // lift: lifting first takes the item out of the flow, and the
+      // neighbors tuck over the vacancy before the placeholder
+      // renders — a slot read against the tucked layout lands a place
+      // off, displacing the neighbors the moment the drag starts.
+      // This event stops before the common recompute below; the next
+      // one reads the placeholder's layout, the settled geometry.
+      measureGhost(el)
+      updateInsertion()
+      updateAutoScroll()
+      liftGhost(el)
+      skipFirstFlip = insertBeforeIndex.value !== null
+      trackGhost()
+      event.preventDefault()
+      return
     }
     // The geometry reads run before the ghost's style write: a read
     // behind a fresh write forces a synchronous layout of the whole
