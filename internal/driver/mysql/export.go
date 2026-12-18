@@ -59,6 +59,8 @@ type exportRules struct {
 // defaults and rejects values outside the contract. The
 // format gates its own options: cell_type is an xlsx option, the
 // other formats ignore it.
+//
+//nolint:cyclop,funlen // one contract block per export option
 func resolveExportRules(format string, options domain.ExportOptions) (exportRules, error) {
 	rules := exportRules{delimiter: ",", nullLiteral: `\N`, formulaGuard: true, bom: true, header: true, encoding: "utf-8", cellType: "numeric"}
 	if options.Delimiter != "" {
@@ -179,6 +181,8 @@ func createExportFile(path string) (*os.File, string, error) {
 // duplicate or skip rows. Any failure removes the partial file. The
 // encoding rules are the export contract shared with the frontend
 // encoders.
+//
+//nolint:cyclop,funlen // linear pipeline: guards, rules, sink, dispatch
 func (conn *Conn) Export(ctx context.Context, spec domain.QuerySpec, format, path string, options domain.ExportOptions, progress func(int64)) (domain.ExportResult, error) {
 	if format != "csv" && format != "json" && format != "xlsx" && format != "sql" {
 		return domain.ExportResult{}, domain.NewError(domain.ErrCodeRpcBadParams,
@@ -409,6 +413,18 @@ func exportRows(ctx context.Context, db *sql.DB, cfg *mysql.Config, spec domain.
 	return exportKeyset(ctx, db, cfg, spec, sink, progress, where, whereArgs)
 }
 
+// exportQueryError wraps one export read failure. A killed query maps
+// to context.Canceled first (mapKilled); cancellation escapes as
+// itself — the query service maps it to query.cancelled — and every
+// other failure wraps as driver.query.
+func exportQueryError(err error) error {
+	err = mapKilled(err)
+	if errors.Is(err, context.Canceled) {
+		return err
+	}
+	return domain.NewError(domain.ErrCodeDriverQuery, nil, err.Error())
+}
+
 // resolveKeysetKey decides the paging path and resolves the keyset
 // key: the order terms gain a primary-key tiebreaker in
 // the first term's direction, making the cursor tuple unique —
@@ -416,6 +432,8 @@ func exportRows(ctx context.Context, db *sql.DB, cfg *mysql.Config, spec domain.
 // skipped silently. The stream path runs when there is no order to
 // key on, no primary key for the tiebreaker, or any key column is
 // nullable.
+//
+//nolint:cyclop // read, tiebreaker resolution, nullability gate
 func resolveKeysetKey(ctx context.Context, db *sql.DB, spec domain.QuerySpec) ([]domain.OrderTerm, bool, error) {
 	if len(spec.Order) == 0 {
 		return nil, true, nil
@@ -425,11 +443,7 @@ func resolveKeysetKey(ctx context.Context, db *sql.DB, spec domain.QuerySpec) ([
 		WHERE table_schema = ? AND table_name = ?
 		ORDER BY ordinal_position`, spec.Schema, spec.Table)
 	if err != nil {
-		err = mapKilled(err)
-		if errors.Is(err, context.Canceled) {
-			return nil, false, err // see the query funnel: cancellation stays itself
-		}
-		return nil, false, domain.NewError(domain.ErrCodeDriverQuery, nil, err.Error())
+		return nil, false, exportQueryError(err)
 	}
 	defer rows.Close()
 	type columnMeta struct{ nullable, key string }
@@ -446,11 +460,7 @@ func resolveKeysetKey(ctx context.Context, db *sql.DB, spec domain.QuerySpec) ([
 		}
 	}
 	if err := rows.Err(); err != nil {
-		err = mapKilled(err)
-		if errors.Is(err, context.Canceled) {
-			return nil, false, err // see the query funnel: cancellation stays itself
-		}
-		return nil, false, domain.NewError(domain.ErrCodeDriverQuery, nil, err.Error())
+		return nil, false, exportQueryError(err)
 	}
 	if len(primaryKey) == 0 {
 		return nil, true, nil
@@ -479,6 +489,8 @@ func resolveKeysetKey(ctx context.Context, db *sql.DB, spec domain.QuerySpec) ([
 // value that
 // comes back NULL anyway is a broken contract and fails loudly — there
 // is no offset fallback to quietly absorb it.
+//
+//nolint:cyclop,funlen // page loop with lease and cursor plumbing
 func exportKeyset(ctx context.Context, db *sql.DB, cfg *mysql.Config, spec domain.QuerySpec, sink exportSink, progress func(int64), where string, whereArgs []any) (int64, error) {
 	offset := 0
 	written := int64(0)
@@ -516,12 +528,7 @@ func exportKeyset(ctx context.Context, db *sql.DB, cfg *mysql.Config, spec domai
 		pageLease = lease
 		rows, err := lease.Conn().QueryContext(ctx, query, args...)
 		if err != nil {
-			err = mapKilled(err)
-			if errors.Is(err, context.Canceled) {
-				return 0, err // see the query funnel: cancellation stays itself
-			}
-			return 0, domain.NewError(domain.ErrCodeDriverQuery,
-				nil, err.Error())
+			return 0, exportQueryError(err)
 		}
 
 		if !began {
@@ -598,6 +605,8 @@ func exportKeyset(ctx context.Context, db *sql.DB, cfg *mysql.Config, spec domai
 // exportStream writes the matching rows from one unbounded statement —
 // a single snapshot, no paging. This is the path for orders where
 // keyset paging is unavailable, and for no order at all.
+//
+//nolint:cyclop // read loop with lease plumbing
 func exportStream(ctx context.Context, db *sql.DB, cfg *mysql.Config, spec domain.QuerySpec, sink exportSink, progress func(int64), where string, whereArgs []any) (int64, error) {
 	query, args, err := buildSelect(spec, where, whereArgs, 0, 0)
 	if err != nil {
@@ -614,12 +623,7 @@ func exportStream(ctx context.Context, db *sql.DB, cfg *mysql.Config, spec domai
 	defer lease.close()
 	rows, err := lease.Conn().QueryContext(ctx, query, args...)
 	if err != nil {
-		err = mapKilled(err)
-		if errors.Is(err, context.Canceled) {
-			return 0, err // see the query funnel: cancellation stays itself
-		}
-		return 0, domain.NewError(domain.ErrCodeDriverQuery,
-			nil, err.Error())
+		return 0, exportQueryError(err)
 	}
 	defer rows.Close()
 

@@ -18,6 +18,8 @@ const defaultPageLimit = 100
 // the wire's contract (domain/query.go): values that would lose
 // precision in JavaScript (BIGINT, DECIMAL) travel as strings;
 // date-times keep database display format.
+//
+//nolint:cyclop,funlen // linear pipeline; one section per paging concern
 func (conn *Conn) Query(ctx context.Context, spec domain.QuerySpec) (domain.Result, error) {
 	if spec.Schema == "" || spec.Table == "" {
 		return domain.Result{}, domain.NewError(domain.ErrCodeRpcBadParams,
@@ -124,6 +126,8 @@ func (conn *Conn) Query(ctx context.Context, spec domain.QuerySpec) (domain.Resu
 // a cursor the OFFSET window becomes a keyset predicate: `(a, b) > (?, ?)`
 // positions the next page at the sort index instead of rescanning and
 // discarding offset rows — deep pages cost the same as the first one.
+//
+//nolint:cyclop,funlen // cursor contract checks, then statement assembly
 func buildSelect(spec domain.QuerySpec, where string, whereArgs []any, limit, offset int) (string, []any, error) {
 	args := whereArgs
 	if spec.Cursor != nil {
@@ -372,6 +376,8 @@ func collectResult(rows *sql.Rows, statement string, rowCap int, started time.Ti
 }
 
 // encodeCell applies the wire cell-encoding rules by database type.
+//
+//nolint:cyclop // one encoding rule per type family
 func encodeCell(raw sql.RawBytes, databaseType string) any {
 	if raw == nil {
 		return nil

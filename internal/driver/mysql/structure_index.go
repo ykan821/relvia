@@ -112,6 +112,8 @@ func sortByDefinitionOrder[T any](items []T, nameOf func(T) string, order map[st
 // attribute, ordered by definition order then key position — one
 // statistics row per key part, grouped under the repeated index name.
 // Same pinned connection discipline as columnDefinitions.
+//
+//nolint:cyclop,funlen // scan plumbing plus the modern/legacy query pair
 func (conn *Conn) indexDefinitions(ctx context.Context, exec catalogExecutor, schema, table string) ([]indexDefinition, error) {
 	modern, err := conn.modernStatisticsColumns(ctx)
 	if err != nil {
@@ -540,6 +542,8 @@ func shrinkParts(parts []indexPart, dropped map[string]bool, renameMap map[strin
 // sameParts compares two part lists under the plan's normalization
 // rules: prefix nil≡0, and expression text through the quote-aware
 // type normalization.
+//
+//nolint:cyclop // one comparison per part attribute
 func sameParts(current []indexPart, draft []indexPart) bool {
 	if len(current) != len(draft) {
 		return false
@@ -598,6 +602,8 @@ func invisibleChanged(row domain.StructureIndex, current *indexDefinition) bool 
 // current on an add) — a DROP+ADD redefine that dropped the comment or
 // the INVISIBLE flag would silently reset them, the very reset the
 // full-definition render exists to prevent.
+//
+//nolint:cyclop // one block per attribute in SHOW CREATE order
 func renderAddIndexClause(
 	row domain.StructureIndex,
 	name, kind string,
@@ -673,6 +679,8 @@ func renderIndexPart(part indexPart) string {
 // the run's final state (the 1075 refusal, locally provable). This is
 // the union guard — primaryKeyChange's own check only sees PK
 // membership.
+//
+//nolint:cyclop,funlen // membership bookkeeping: pk slots, index slots, column fate
 func autoIncrementKeyCheck(
 	current []columnDefinition,
 	pk pkPlan,
@@ -775,6 +783,8 @@ func indexSurvives(definition indexDefinition, draft []domain.StructureIndex) bo
 // order (drops, then renames, then adds), and a same-name DROP+ADD is
 // legal for indexes (unlike foreign keys' 1826). The draft's names
 // are unique here: indexChanges refuses duplicates first.
+//
+//nolint:cyclop // release/claim simulation; each loop is one rule
 func simulateIndexNameEvolution(current []indexDefinition, draft []domain.StructureIndex) error {
 	names := make(map[string]bool, len(current))
 	for _, definition := range current {

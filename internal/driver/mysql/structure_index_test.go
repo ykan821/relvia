@@ -10,8 +10,6 @@ import (
 
 func boolPointer(value bool) *bool { return &value }
 
-func intPointer(value int) *int { return &value }
-
 func TestIndexChangesRefusesExplicitlyClearedParts(t *testing.T) {
 	current := []indexDefinition{currentIndex("k_a", "BTREE", colPart("a"))}
 	currentColumns := []columnDefinition{{Name: "a"}}

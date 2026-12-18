@@ -58,6 +58,8 @@ func (definition *columnDefinition) generated() bool {
 // writes go through one pinned pool connection: session state (the
 // sql_mode the quoting dialect probes) stays consistent from probe to
 // render to execution.
+//
+//nolint:cyclop // linear read path; scan and error plumbing
 func (conn *Conn) columnDefinitions(ctx context.Context, pooled *sql.Conn, schema, table string) ([]columnDefinition, error) {
 	rows, err := pooled.QueryContext(ctx, `
 		SELECT column_name, column_type, is_nullable, column_comment, column_default,
@@ -175,9 +177,8 @@ type pkPlan struct {
 }
 
 // primaryKeyChange resolves the draft's key intent against the current
-// key. An auto_increment column must be a key member in the target
-// definition for as long as it exists — the server refuses the whole
-// ALTER otherwise (the 1075 refusal), a locally provable failure.
+// key; the run also has to keep every auto_increment column keyed
+// (autoIncrementStaysKeyed).
 func primaryKeyChange(current []columnDefinition, currentPK []string, draft domain.StructureDraft) (pkPlan, error) {
 	claimed := make(map[string]domain.StructureColumn, len(draft.Columns))
 	for _, column := range draft.Columns {
@@ -195,7 +196,22 @@ func primaryKeyChange(current []columnDefinition, currentPK []string, draft doma
 	if slices.Equal(surviving, add) {
 		return pkPlan{members: add}, nil
 	}
+	if err := autoIncrementStaysKeyed(current, currentPK, claimed); err != nil {
+		return pkPlan{}, err
+	}
 
+	drop := len(currentPK) > 0 && len(surviving) > 0
+	return pkPlan{drop: drop, add: add, members: add}, nil
+}
+
+// autoIncrementStaysKeyed refuses a run that would leave an
+// auto_increment column without key membership: the column must stay a
+// primary-key member for as long as it exists — the server refuses the
+// whole ALTER otherwise (the 1075 refusal), a locally provable failure.
+// The membership requirement reads the final definition: a staged-off
+// attribute leaves with the membership it loses, nothing refuses; a
+// column dropping with the key needs no membership at all.
+func autoIncrementStaysKeyed(current []columnDefinition, currentPK []string, claimed map[string]domain.StructureColumn) error {
 	member := make(map[string]bool, len(currentPK))
 	for _, name := range currentPK {
 		member[name] = true
@@ -208,18 +224,13 @@ func primaryKeyChange(current []columnDefinition, currentPK []string, draft doma
 		if !ok {
 			continue // the column drops with its key membership
 		}
-		// The membership requirement reads the final definition: a
-		// staged-off attribute leaves with the membership it loses,
-		// nothing refuses.
 		if !row.Primary && row.AutoIncrement != "off" {
-			return pkPlan{}, planConflict(domain.StructureReasonPkAutoIncrement,
+			return planConflict(domain.StructureReasonPkAutoIncrement,
 				"the auto_increment column must stay a primary-key column: "+current[index].Name,
 				map[string]any{"column": current[index].Name})
 		}
 	}
-
-	drop := len(currentPK) > 0 && len(surviving) > 0
-	return pkPlan{drop: drop, add: add, members: add}, nil
+	return nil
 }
 
 // orderedPrimaryColumns reads the intended key order: the draft's
@@ -302,6 +313,8 @@ func planFailed(reasonCode, detail string, params map[string]any) error {
 // table — the schema-scope uniqueness gate's catalog. The collision
 // returns the held name and its owner; the caller codes the refusal
 // (its reason_code stays a literal domain constant at the call site).
+//
+//nolint:cyclop // release/claim simulation; each loop is one rule
 func schemaNameCollision[Draft, Current any](
 	owners map[string]string,
 	draft []Draft,
@@ -791,6 +804,8 @@ func stageState(word string) (untouched, on, off bool) {
 // changedFields compares one claimed draft row against its current
 // column. current is non-nil: only rows claiming a current column reach the
 // comparison — adds plan without it.
+//
+//nolint:cyclop // one comparison per edited attribute
 func changedFields(current *columnDefinition, draft domain.StructureColumn) structureFields {
 	currentAuto := strings.Contains(current.Extra, "auto_increment")
 	_, autoOn, autoOff := stageState(draft.AutoIncrement)
@@ -1043,6 +1058,8 @@ func defaultEqual(current *string, currentNullable bool, draftValue *string, dra
 // fold as units regardless of dialect: comparisons only, and reading
 // \' as two bare chars would desync the quote scan (a folded-away
 // space in a value that never held one).
+//
+//nolint:cyclop // quote-aware scanner; the branches are its states
 func normalizeTypeText(text string) string {
 	var folded strings.Builder
 	lowered := strings.ToLower(text)
@@ -1128,6 +1145,8 @@ func (conn *Conn) backslashEscapes(ctx context.Context, pooled *sql.Conn) (bool,
 // inside a parameter value (the default dialect) or two bare chars:
 // reading it the wrong way either mis-kills a legal enum value or
 // lets spliced text through the quote scan.
+//
+//nolint:cyclop // type-text gate; one branch per syntax rule
 func validTypeText(text string, backslashEscapes bool) bool {
 	depth := 0
 	inQuote := false
@@ -1206,6 +1225,8 @@ func validOnUpdateWord(word string) bool {
 // double quotes is not recognized). A lone semicolon inside
 // the parentheses stays: it is a server syntax error there, not a
 // second statement.
+//
+//nolint:cyclop // expression gate; one branch per syntax rule
 func validExpressionText(text string, backslashEscapes bool) bool {
 	depth := 0
 	inQuote, inBacktick := false, false
@@ -1275,6 +1296,8 @@ var numericTypeFamilies = map[string]bool{
 // locally provable failure the plan refuses up front. Parameters hide
 // inside parentheses (quote-aware, the same dialect rule as
 // validTypeText), the modifiers live outside them.
+//
+//nolint:cyclop // modifier scan; quote-aware, one rule per position
 func typeModifiersInvalid(typeText string, backslashEscapes bool) bool {
 	var outside strings.Builder
 	depth := 0
@@ -1344,6 +1367,8 @@ var (
 // default changes grade by their own classifier; comments, renames,
 // and adds stay metadata-only — a new column rewrites nothing stored
 // (NOT NULL without a default reads the type's implicit default).
+//
+//nolint:cyclop // one grade rule per changed field group
 func stepTier(step structureStep, backslashEscapes bool) string {
 	switch step.kind {
 	case domain.StructureKindDrop:
@@ -1404,6 +1429,8 @@ func stepTier(step structureStep, backslashEscapes bool) string {
 // unsigned, precision edits on the time types. A non-strict server
 // truncates silently what a strict one rejects, so the review surface
 // must not promise these safe.
+//
+//nolint:cyclop // one proof rule per type family
 func narrowing(oldText, newText string, backslashEscapes bool) bool {
 	oldType, newType := normalizeTypeText(oldText), normalizeTypeText(newText)
 	oldKind, newKind := typeKind(oldType), typeKind(newType)
@@ -1464,6 +1491,8 @@ func enumSetExtends(oldText, newText string, backslashEscapes bool) bool {
 // that still cannot read the list reports not-ok and the caller
 // grades the edit as a narrowing — a member list it cannot read is
 // one it cannot prove safe.
+//
+//nolint:cyclop,funlen // member-list scanner; the branches are its states
 func enumSetMembers(typeText string, backslashEscapes bool) ([]string, bool) {
 	open := strings.IndexByte(typeText, '(')
 	if open < 0 || !strings.HasSuffix(typeText, ")") {

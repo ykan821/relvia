@@ -26,6 +26,8 @@ func (conn *Conn) ReadStructureSnapshot(ctx context.Context, schema, table strin
 // plan — the plan reads no table — so a load refuses a missing table
 // or a view up front, and a table dropped after the load fails at
 // apply with the execution's own error.
+//
+//nolint:cyclop,funlen // linear read path: gate, definition reads, mapping
 func (conn *Conn) readStructureSnapshot(ctx context.Context, pooled *sql.Conn, schema, table string) (domain.StructureSnapshot, error) {
 	var tableType string
 	var tableComment, engine, collation, rowFormat, charset sql.NullString // NULL on a view row

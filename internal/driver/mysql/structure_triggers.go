@@ -300,6 +300,8 @@ func (conn *Conn) triggerChanges(
 // slot (draft adds and group movers) append after them, name order;
 // groups iterate in word order — the order across groups is inert,
 // only kept deterministic.
+//
+//nolint:cyclop,funlen // slot ordering and precedes resolution; one rule per branch
 func orderTriggerCreates(
 	schema, table string,
 	creates []triggerCreate,

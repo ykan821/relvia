@@ -41,6 +41,8 @@ type optionPair struct {
 // The four word options must each be a bare word: the clause list is
 // comma-separated, so anything else could smuggle a second clause in
 // (the column type's own gate, for the same reason).
+//
+//nolint:cyclop,funlen // one block per table option
 func tableOptionClauses(
 	current tableOptionsDefinition,
 	draft domain.StructureDraft,

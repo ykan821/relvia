@@ -86,20 +86,33 @@ func (dispatcher *Dispatcher) Handle(ctx context.Context, method string, params 
 	return handler(ctx, params)
 }
 
+var (
+	rpcContextType = reflect.TypeOf((*context.Context)(nil)).Elem()
+	rpcErrorType   = reflect.TypeOf((*error)(nil)).Elem()
+)
+
+// contextOnlyShape reports the (ctx) -> (result, error) method shape.
+func contextOnlyShape(fnType reflect.Type) bool {
+	return fnType.NumIn() == 1 && fnType.In(0) == rpcContextType &&
+		fnType.NumOut() == 2 && fnType.Out(1) == rpcErrorType
+}
+
+// contextRequestShape reports the (ctx, request struct) -> (result,
+// error) method shape.
+func contextRequestShape(fnType reflect.Type) bool {
+	return fnType.NumIn() == 2 && fnType.In(0) == rpcContextType &&
+		fnType.In(1).Kind() == reflect.Struct &&
+		fnType.NumOut() == 2 && fnType.Out(1) == rpcErrorType
+}
+
 func buildMethodHandler(fn reflect.Value) (methodHandler, bool) {
-	fnType := fn.Type()
-
-	ctxType := reflect.TypeOf((*context.Context)(nil)).Elem()
-	errorType := reflect.TypeOf((*error)(nil)).Elem()
-
 	switch {
-	case fnType.NumIn() == 1 && fnType.In(0) == ctxType && fnType.NumOut() == 2 && fnType.Out(1) == errorType:
+	case contextOnlyShape(fn.Type()):
 		return func(ctx context.Context, _ json.RawMessage) (any, error) {
 			return call(fn, []reflect.Value{reflect.ValueOf(ctx)})
 		}, true
-	case fnType.NumIn() == 2 && fnType.In(0) == ctxType && fnType.In(1).Kind() == reflect.Struct &&
-		fnType.NumOut() == 2 && fnType.Out(1) == errorType:
-		requestType := fnType.In(1)
+	case contextRequestShape(fn.Type()):
+		requestType := fn.Type().In(1)
 		return func(ctx context.Context, params json.RawMessage) (any, error) {
 			request := reflect.New(requestType)
 			if len(params) > 0 {

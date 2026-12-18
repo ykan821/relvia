@@ -18,6 +18,8 @@ import (
 // are last-write-wins — no version check, and a zero-match update or
 // delete (the row vanished concurrently) commits as a no-op rather
 // than failing the set.
+//
+//nolint:cyclop // one guarded loop per change kind
 func (conn *Conn) ApplyChanges(ctx context.Context, changes domain.ChangeSet) (domain.ApplyResult, error) {
 	if len(changes.KeyColumns) == 0 {
 		// Every row pins by its key values; a set without keys has no
