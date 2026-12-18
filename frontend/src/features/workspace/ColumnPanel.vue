@@ -76,7 +76,7 @@ const emit = defineEmits<{
   menu: [payload: { x: number; y: number; name: string }]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const search = ref('')
 const matches = computed(() => {
@@ -198,78 +198,86 @@ const editMenu = ref<{ x: number; y: number } | null>(null)
     </div>
 
     <div ref="listEl" class="flex min-h-0 flex-1 flex-col overflow-y-auto p-1">
-      <template v-for="(column, index) in matches" :key="column.name">
+      <!-- v-memo: every row keeps one order style for the whole drag,
+           so a slot flip re-renders the placeholder alone instead of
+           diffing every row — the row count is what a flip otherwise
+           costs. The deps are the row's own reads: the state sets,
+           the column and its index, the drag state, the locale of the
+           titles. The memo rides the v-for element itself — on a
+           child of the loop's template it never engages. -->
+      <button
+        v-for="(column, index) in matches"
+        :key="column.name"
+        v-memo="[column, index, draggingName, hiddenSet, pinnedSet, relationSet, sort, locale]"
+        :data-col-name="column.name"
+        :style="draggingName ? { order: index + 1 } : undefined"
+        class="group flex w-full cursor-pointer select-none items-center gap-1.5 rounded px-1.5 py-1.5 text-left hover:bg-foreground/5"
+        @pointerdown="onRowPointerDown($event, column.name)"
+        @click="emit('locate', column.name)"
+        @contextmenu.prevent.stop="
+          hiddenSet.has(column.name) || emit('menu', { x: $event.clientX, y: $event.clientY, name: column.name })
+        "
+      >
+        <!-- the eye toggles visibility in place; the row click keeps
+             its jump meaning, so the toggle stops propagation -->
         <button
-          :data-col-name="column.name"
-          :style="draggingName ? { order: index + 1 } : undefined"
-          class="group flex w-full cursor-pointer select-none items-center gap-1.5 rounded px-1.5 py-1.5 text-left hover:bg-foreground/5"
-          @pointerdown="onRowPointerDown($event, column.name)"
-          @click="emit('locate', column.name)"
-          @contextmenu.prevent.stop="
-            hiddenSet.has(column.name) || emit('menu', { x: $event.clientX, y: $event.clientY, name: column.name })
-          "
+          type="button"
+          data-row-action
+          class="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-foreground/5"
+          :title="hiddenSet.has(column.name) ? t('toolbar.showColumn') : t('headerMenu.hide')"
+          @click.stop="emit('toggle', column.name)"
         >
-          <!-- the eye toggles visibility in place; the row click keeps
-               its jump meaning, so the toggle stops propagation -->
-          <button
-            type="button"
-            data-row-action
-            class="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-foreground/5"
-            :title="hiddenSet.has(column.name) ? t('toolbar.showColumn') : t('headerMenu.hide')"
-            @click.stop="emit('toggle', column.name)"
-          >
-            <Eye v-if="!hiddenSet.has(column.name)" class="size-3 text-muted-foreground opacity-0 group-hover:opacity-100" />
-            <EyeOff v-else class="size-3 text-muted-foreground" />
-          </button>
-          <!-- the pin freezes the column into the pane — the fast, always
-               visible entry (the menu's freeze item is the same verb);
-               hidden columns carry no pane slot to read, so it waits
-               until the column is back -->
-          <button
-            v-if="!hiddenSet.has(column.name)"
-            type="button"
-            data-row-action
-            class="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-foreground/5"
-            :title="pinnedSet.has(column.name) ? t('headerMenu.unfreeze') : t('headerMenu.freeze')"
-            @click.stop="emit('pin', column.name)"
-          >
-            <Pin v-if="pinnedSet.has(column.name)" class="size-3 text-foreground" />
-            <PinOff v-else class="size-3 text-muted-foreground opacity-0 group-hover:opacity-100" />
-          </button>
-          <span v-else class="inline-block size-4 shrink-0" />
-          <KeyRound v-if="column.is_primary" class="size-3 shrink-0 text-warning-text" />
-          <Link2 v-else-if="relationSet.has(column.name)" class="size-3 shrink-0 text-primary" />
-          <span
-            class="truncate font-mono text-xs"
-            :class="hiddenSet.has(column.name) ? 'text-muted-foreground/50' : ''"
-          >
-            {{ column.name }}
-          </span>
-          <!-- sort cycle: hidden columns carry no visible order to
-               read — show it once the column is back -->
-          <template v-if="!hiddenSet.has(column.name)">
-            <ArrowUp
-              v-if="sortStateOf(column.name) === 'asc'"
-              data-row-action
-              class="ml-auto size-3 shrink-0 text-foreground"
-              @click.stop="emit('sort', column.name)"
-            />
-            <ArrowDown
-              v-else-if="sortStateOf(column.name) === 'desc'"
-              data-row-action
-              class="ml-auto size-3 shrink-0 text-foreground"
-              @click.stop="emit('sort', column.name)"
-            />
-            <ArrowUpDown
-              v-else
-              data-row-action
-              class="ml-auto size-3 shrink-0 text-muted-foreground/60 opacity-0 group-hover:opacity-100 hover:text-foreground"
-              @click.stop="emit('sort', column.name)"
-            />
-          </template>
-          <span v-else class="ml-auto inline-block size-3 shrink-0" />
+          <Eye v-if="!hiddenSet.has(column.name)" class="size-3 text-muted-foreground opacity-0 group-hover:opacity-100" />
+          <EyeOff v-else class="size-3 text-muted-foreground" />
         </button>
-      </template>
+        <!-- the pin freezes the column into the pane — the fast, always
+             visible entry (the menu's freeze item is the same verb);
+             hidden columns carry no pane slot to read, so it waits
+             until the column is back -->
+        <button
+          v-if="!hiddenSet.has(column.name)"
+          type="button"
+          data-row-action
+          class="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-foreground/5"
+          :title="pinnedSet.has(column.name) ? t('headerMenu.unfreeze') : t('headerMenu.freeze')"
+          @click.stop="emit('pin', column.name)"
+        >
+          <Pin v-if="pinnedSet.has(column.name)" class="size-3 text-foreground" />
+          <PinOff v-else class="size-3 text-muted-foreground opacity-0 group-hover:opacity-100" />
+        </button>
+        <span v-else class="inline-block size-4 shrink-0" />
+        <KeyRound v-if="column.is_primary" class="size-3 shrink-0 text-warning-text" />
+        <Link2 v-else-if="relationSet.has(column.name)" class="size-3 shrink-0 text-primary" />
+        <span
+          class="truncate font-mono text-xs"
+          :class="hiddenSet.has(column.name) ? 'text-muted-foreground/50' : ''"
+        >
+          {{ column.name }}
+        </span>
+        <!-- sort cycle: hidden columns carry no visible order to
+             read — show it once the column is back -->
+        <template v-if="!hiddenSet.has(column.name)">
+          <ArrowUp
+            v-if="sortStateOf(column.name) === 'asc'"
+            data-row-action
+            class="ml-auto size-3 shrink-0 text-foreground"
+            @click.stop="emit('sort', column.name)"
+          />
+          <ArrowDown
+            v-else-if="sortStateOf(column.name) === 'desc'"
+            data-row-action
+            class="ml-auto size-3 shrink-0 text-foreground"
+            @click.stop="emit('sort', column.name)"
+          />
+          <ArrowUpDown
+            v-else
+            data-row-action
+            class="ml-auto size-3 shrink-0 text-muted-foreground/60 opacity-0 group-hover:opacity-100 hover:text-foreground"
+            @click.stop="emit('sort', column.name)"
+          />
+        </template>
+        <span v-else class="ml-auto inline-block size-3 shrink-0" />
+      </button>
       <!-- the lifted row's slot: siblings reflow around it via flex
            order (rows carry order = index + 1 while a drag runs) -->
       <div

@@ -87,12 +87,16 @@ export function useReorderDrag(io: ReorderDragIO): {
     return name.replace(/-([a-z])/g, (_, char: string) => char.toUpperCase())
   }
 
-  /** Fixed ghost pinned under the pointer — one axis; the other stays
-   *  where the item was grabbed. */
+  /** The lifted item's base position — the drift rides a transform: a
+   *  transform write moves the fixed ghost on the compositor and leaves
+   *  the layout tree clean, while a top/left write dirties layout every
+   *  pointer frame and turns the frame's later geometry reads into
+   *  forced reflows of the whole list. */
+  let ghostBase = 0
+
   function trackGhost(): void {
     if (liftedEl) {
-      if (horizontal) liftedEl.style.left = pointer - grabOffset + 'px'
-      else liftedEl.style.top = pointer - grabOffset + 'px'
+      liftedEl.style.transform = `translate${horizontal ? 'X' : 'Y'}(${pointer - grabOffset - ghostBase}px)`
     }
   }
 
@@ -102,6 +106,7 @@ export function useReorderDrag(io: ReorderDragIO): {
     const rect = el.getBoundingClientRect()
     grabOffset = pointer - (horizontal ? rect.left : rect.top)
     ghostLength = horizontal ? rect.width : rect.height
+    ghostBase = horizontal ? rect.left : rect.top
     placeholderSize.value = ghostLength
     el.style.position = 'fixed'
     el.style.top = rect.top + 'px'
@@ -122,6 +127,7 @@ export function useReorderDrag(io: ReorderDragIO): {
     el.style.position = ''
     el.style.top = ''
     el.style.left = ''
+    el.style.transform = ''
     el.style.width = ''
     el.style.height = ''
     el.style.zIndex = ''
@@ -130,21 +136,47 @@ export function useReorderDrag(io: ReorderDragIO): {
   }
 
   /** Slot changes reflow siblings via flex order (instant) — animate
-   *  the shift with a FLIP: WAAPI replaces any in-flight animation, so
-   *  rapid slot flips chain cleanly with no cleanup to race. */
-  watch(insertBeforeIndex, async () => {
-    if (!draggingId.value) return
+   *  the shift with a FLIP. Only the items between the old and the new
+   *  slot reflow, each trading places with the placeholder by the same
+   *  step, so one of them measures the step for the whole range —
+   *  reading every item's rect on both sides of the flip taxes lists
+   *  running to hundreds of rows, where flips land every frame. WAAPI
+   *  replaces any in-flight animation, so rapid slot flips chain
+   *  cleanly with no cleanup to race. */
+  watch(insertBeforeIndex, async (to, from) => {
+    const dragId = draggingId.value
+    if (!dragId) return
     const items = itemElements()
-    const starts = items.map((el) => (horizontal ? el.getBoundingClientRect().left : el.getBoundingClientRect().top))
+    const key = toCamel(io.itemAttribute)
+    // A null slot parks past the end — the slot the tail item would
+    // hold, so the range math reads it as items.length.
+    const lo = Math.min(from ?? items.length, to ?? items.length)
+    const hi = Math.max(from ?? items.length, to ?? items.length)
+    // The dragged item is fixed and shifts nothing; any other item in
+    // the range stands in for measuring the step.
+    let measure = -1
+    for (let i = lo; i < hi; i++) {
+      if (items[i].dataset[key] !== dragId) {
+        measure = i
+        break
+      }
+    }
+    if (measure < 0) return
+    const was = horizontal ? items[measure].getBoundingClientRect().left : items[measure].getBoundingClientRect().top
     await nextTick()
-    items.forEach((el, i) => {
-      const d = starts[i] - (horizontal ? el.getBoundingClientRect().left : el.getBoundingClientRect().top)
-      if (!d) return
+    // The drag may have ended (Esc, release) while the render was
+    // pending — the restored layout is no shift to animate.
+    if (!draggingId.value) return
+    const d = was - (horizontal ? items[measure].getBoundingClientRect().left : items[measure].getBoundingClientRect().top)
+    if (!d) return
+    for (let i = lo; i < hi; i++) {
+      const el = items[i]
+      if (el.dataset[key] === dragId) continue // fixed — not in the layout
       el.animate(
         [{ transform: `translate${horizontal ? 'X' : 'Y'}(${d}px)` }, { transform: 'translate(0)' }],
         { duration: SLIDE_MS, easing: 'ease' },
       )
-    })
+    }
   })
 
   function autoScrollStep(): void {
@@ -269,10 +301,14 @@ export function useReorderDrag(io: ReorderDragIO): {
       document.body.style.cursor = 'grabbing'
       liftGhost()
     }
+    // The geometry reads run before the ghost's style write: a read
+    // behind a fresh write forces a synchronous layout of the whole
+    // list every pointer frame, and the list's row count is what makes
+    // wide tables lag here.
     event.preventDefault()
-    trackGhost()
     updateInsertion()
     updateAutoScroll()
+    trackGhost()
   }
 
   function onPointerDown(event: PointerEvent, id: string): void {
