@@ -1,0 +1,29 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - cyclop
+    - dupl
+    - funlen
+    - nolintlint
+    - unused
+  settings:
+    nolintlint:
+      # Every directive must name its linters and carry its reason, and
+      # must keep suppressing a real finding — a refactor that drops a
+      # function below the threshold flags the leftover directive.
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+
+  # Table-driven tests are long and branchy by design; the structural
+  # linters gate production code only. unused still applies to tests:
+  # a dead test helper is dead code.
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - cyclop
+          - dupl
+          - funlen
