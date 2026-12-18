@@ -26,6 +26,7 @@ tasks:
         files=$(gofmt -l internal cmd)
         if [ -n "$files" ]; then echo "$files"; exit 1; fi
       - npm --prefix frontend run lint
+      - npm --prefix frontend run knip
       - npm --prefix frontend run design:audit
       - npm --prefix frontend test
       - task: build:server
@@ -39,6 +40,7 @@ tasks:
         {{else}}
         packages="./internal/... ./cmd/..."
         {{end}}
+        go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run --new-from-rev=$(git merge-base origin/dev HEAD) $packages
         go vet $packages
         go test $packages
 
