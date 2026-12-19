@@ -15,8 +15,8 @@ const OUT_DIR = path.join(tmpdir(), 'rv-trace')
 const LOG = path.join(OUT_DIR, 'trace.jsonl')
 
 // Injected into the page: a curated event tap. data-* attributes
-// carry the grid vocabulary (data-cell="row,col", data-col), so the
-// trace names elements the way the app does.
+// carry the grid vocabulary (data-col, data-index, data-grid-editor),
+// so the trace names elements the way the app does.
 const RECORDER = `(() => {
   if (window.__kfRecorder) return
   window.__kfRecorder = true

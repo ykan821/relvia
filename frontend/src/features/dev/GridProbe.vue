@@ -24,10 +24,7 @@ const grid = useTemplateRef<InstanceType<typeof Grid>>('grid')
 const RAW_EVENTS = ['mousedown', 'mouseup', 'click', 'dblclick', 'dragstart', 'dragend', 'selectstart'] as const
 
 function describeTarget(target: EventTarget | null): string {
-  const el = target instanceof Element ? target : null
-  const cell = el?.closest('[data-cell]')
-  if (cell) return `cell ${cell.getAttribute('data-cell')}${el === cell ? '' : ` ${el?.tagName.toLowerCase()}`}`
-  return el ? el.tagName.toLowerCase() : '?'
+  return target instanceof Element ? target.tagName.toLowerCase() : '?'
 }
 
 function onRawEvent(event: Event): void {
@@ -41,11 +38,12 @@ onBeforeUnmount(() => {
   for (const name of RAW_EVENTS) document.removeEventListener(name, onRawEvent, true)
 })
 
-// Dataset controls: the phase-4 A/B needs a grid big enough to feel —
-// the 5 × 60 default shows nothing. The first five columns keep their
-// semantic types and the NULL/empty/long-text mix; extra columns are
-// short text. Past 10,000 rows the array goes lazy (a Proxy
-// materializes a row on first read) so million-row sets stay usable.
+// Dataset controls: the canvas body's bench needs a grid big enough
+// to feel — the 5 × 60 default shows nothing. The first five columns
+// keep their semantic types and the NULL/empty/long-text mix; extra
+// columns are short text. Past 10,000 rows the array goes lazy (a
+// Proxy materializes a row on first read) so million-row sets stay
+// usable.
 const rowCount = ref(60)
 const columnCount = ref(5)
 const denseColumns = ref(false)
@@ -117,10 +115,6 @@ const pinned = computed(() =>
 const narrowWidths = computed(() =>
   Object.fromEntries(columns.value.map((column) => [column.name, 72])),
 )
-
-// The phase-4 A/B: the canvas data region over the same data and the
-// same interaction machine.
-const canvasBody = ref(false)
 
 // Mixed column kinds: checkbox on every 10th column from index 2, a
 // date and a combobox beside it, an icon column — the bench mixed
@@ -251,10 +245,6 @@ const state = computed(() => [
           mixed columns
         </label>
         <label class="flex items-center gap-1.5">
-          canvas body
-          <input v-model="canvasBody" type="checkbox" class="accent-[var(--primary)]" />
-        </label>
-        <label class="flex items-center gap-1.5">
           pinned columns
           <input
             type="range"
@@ -278,7 +268,6 @@ const state = computed(() => [
         :width-overrides="denseColumns ? narrowWidths : undefined"
         :cell-editor="mixedColumns ? cellEditor : undefined"
         :cell-icon="mixedColumns ? cellIcon : undefined"
-        :data-region="canvasBody ? 'canvas' : 'dom'"
       />
     </div>
     <aside class="flex w-72 shrink-0 flex-col border-l border-border">

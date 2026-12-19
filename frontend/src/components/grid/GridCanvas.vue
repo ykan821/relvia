@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * The grid's canvas data region (`data-region="canvas"`): one bitmap
- * glued to the viewport paints the visible cells while rows stay out
- * of the DOM. The scroll container keeps its full content size, so
- * native scrolling, the scrollbars and the container-level event
- * routing (press/click resolving through `cellAt`) are untouched —
- * the bitmap rides the scroll offsets and repaints per frame.
+ * The grid's canvas body: one bitmap glued to the viewport paints the
+ * visible cells while rows stay out of the DOM. The scroll container
+ * keeps its full content size, so native scrolling, the scrollbars
+ * and the container-level event routing (press/click resolving
+ * through `cellAt`) are untouched — the bitmap rides the scroll
+ * offsets and repaints per frame.
  *
  * Paint inputs must be traceable: every state that alters the picture
  * flows through the paint watches below — the structural list, the
@@ -17,18 +17,18 @@
  * documentElement's class/style, watched by a MutationObserver that
  * invalidates the resolved-color caches and schedules a redraw.
  *
- * Colors come from a hidden probe element carrying the exact classes
- * and color-mix recipes the DOM body paints — computed styles hand
- * back the browser's own resolution (oklch, oklab mixing, alpha
- * variants), so the bitmap matches the stylesheet by construction.
+ * Colors come from a hidden probe element carrying the cells' exact
+ * classes and color-mix recipes — computed styles hand back the
+ * browser's own resolution (oklch, oklab mixing, alpha variants), so
+ * the bitmap matches the stylesheet by construction.
  *
- * Layer order mirrors the DOM stack: backdrop, row bands, changed
- * fills, the pane's opaque frozen backgrounds, then the shadow-stack
- * tints (selection/fill/ghost) and separators OVER those backgrounds
- * — the DOM paints box-shadows above the cell's own background —
- * then text (the focused cell's glyphs belong to the DOM editor;
- * checkbox and icon cells ride the DOM overlay layer), the pane-edge
- * shadow, and the reveal flash.
+ * Layer order follows the stylesheet's paint rules: backdrop, row
+ * bands, changed fills, the pane's opaque frozen backgrounds, then
+ * the shadow-stack tints (selection/fill/ghost) and separators OVER
+ * those backgrounds (box-shadows paint above the cell's own
+ * background), then text (the focused cell's glyphs belong to the DOM
+ * editor; checkbox and icon cells ride the DOM overlay layer), the
+ * pane-edge shadow, and the reveal flash.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
@@ -70,7 +70,7 @@ const props = defineProps<{
   viewport: HTMLElement | null
   rows: unknown[][]
   /** The rendered column set: the pinned pane in full plus the
-   *  scrolled window (the DOM body's own list). */
+   *  scrolled window (the same list Grid derives). */
   gridCells: GridView[]
   /** The virtual row window. */
   virtualRows: RowItem[]
@@ -83,27 +83,27 @@ const props = defineProps<{
    *  nothing (the session gates in the paint watches below); the flag
    *  is those gates' witness. */
   editing: boolean
-  /** The machine's row tones and column marks — the same projection
-   *  the DOM body reads. Its identity changes whenever a paint input
+  /** The machine's row tones and column marks — the one projection
+   *  every consumer reads. Its identity changes whenever a paint input
    *  (hover, focus, selection, the ghost column's name) moves. */
   decorations: BodyDecorations
-  /** The fill draft's text override — the machine query the DOM
-   *  cells route their value through. */
+  /** The fill draft's text override — the machine query every cell
+   *  routes its value through. */
   previewText: (row: number, index: number, value: unknown) => unknown
   /** The edit draft's current text — a paint-input witness only: the
    *  fill preview resolves through `previewText`, which reads the
    *  draft. Its keystrokes schedule a repaint only while the last
    *  painted frame showed a pending cell (the watch below). */
   fillDraft: string
-  /** Column-kind probes the canvas shares with the DOM body: either
-   *  kind skips the bitmap's text (the overlay layer paints them).
-   *  The checkbox kind is the contract's column-level probe (row
-   *  null); the icon presence follows the value and stays per-cell. */
+  /** Column-kind probes: either kind skips the bitmap's text (the
+   *  overlay layer paints them). The checkbox kind is the contract's
+   *  column-level probe (row null); the icon presence follows the
+   *  value and stays per-cell. */
   isCheckboxCell: (row: number | null, column: number) => boolean
   isIconCell: (row: number, column: number) => boolean
   /** The selection box's ownership per zone: while a box element paints
-   *  a contiguous range, its cells skip the per-cell tint — the same
-   *  gate cellShadow applies in the DOM. */
+   *  a contiguous range, its cells skip the per-cell tint — the
+   *  handoff these flags name. */
   boxPaintsPane: boolean
   boxPaintsScrolled: boolean
   /** The pane-edge shadow draws only while the grid can scroll. */
@@ -171,11 +171,11 @@ interface Palette {
   columnLine: string
   font: string
   fontSize: number
-  /** Scrolled cells: the translucent tones the DOM classes paint. */
+  /** Scrolled cells: the translucent row-tone fills. */
   tone: { deleted: string; moved: string; focused: string; hovered: string }
   zebra: string
   changed: string
-  /** The cellShadow stack's tints and lines (DOM constants, resolved). */
+  /** The shadow stack's tints and lines (mix recipes, resolved). */
   selectionTint: string
   pendingTint: string
   ghostTint: string
@@ -275,8 +275,7 @@ function frozenBg(
 
 /** The structural paint inputs: any flip redraws. Data and draft
  *  inputs split out below — their flips can be invisible mid-session.
- *  A new input joins here or the bitmap goes stale — the same
- *  contract the DOM body's own reactivity follows. */
+ *  A new input joins here or the bitmap goes stale. */
 const paintInputs = computed(() => [
   props.gridCells,
   props.virtualRows,
@@ -346,7 +345,7 @@ function textWidth(ctx: CanvasRenderingContext2D, variant: string, text: string)
   return width
 }
 
-/** The DOM truncate contract: cut to fit and close with an ellipsis.
+/** The truncate contract: cut to fit and close with an ellipsis.
  *  Overflow re-measures per candidate length — the widths come from
  *  the cache above, and the fitted result caches per (variant, text,
  *  width) until the next palette rebuild changes the font. The
@@ -405,8 +404,8 @@ function displayedText(index: number, view: GridView, pending: boolean): string 
 
 /** The reveal flash's own clock: the 900 ms keyframe runs on rAF
  *  redraws until it elapses. The parent clears the props on its own
- *  timers (the DOM class snap-off) — that flip ends the flash here
- *  through the paintInputs watch. */
+ *  timers — that flip ends the flash here through the paintInputs
+ *  watch. */
 const FLASH_MS = 900
 let flashUntil = 0
 let flashRow = -1
@@ -465,8 +464,8 @@ function draw(): void {
   // Row bands and separators span the content, not the viewport.
   const span = Math.max(0, Math.min(width, props.contentWidth - scrollLeft))
 
-  // The pane's right edge: scrolled columns clip against it exactly as
-  // the sticky pane covers them in the DOM.
+  // The pane's right edge: scrolled columns clip against it, under
+  // the pane's opaque paint.
   let paneRight = 0
   for (const view of props.gridCells) {
     if (view.pinned) paneRight = Math.max(paneRight, view.left + view.width)
@@ -570,8 +569,8 @@ function draw(): void {
   }
 
   // Layer 4 — the shadow stack's fills and boundary lines, painted
-  // above the backgrounds the way the DOM stacks box-shadow over the
-  // cell's own: per-cell selection tint where no box element owns the
+  // above the backgrounds, the paint order box-shadows follow in CSS:
+  // per-cell selection tint where no box element owns the
   // range, the fill draft's tint, the ghost column's tint.
   const painted = (plan: ColumnPlan): boolean =>
     plan.view.pinned ? !props.boxPaintsPane : !props.boxPaintsScrolled
@@ -637,7 +636,7 @@ function draw(): void {
       props.focusedCell?.column === view.index ? (props.focusedCell?.row ?? -1) : -1
     ctx.textAlign = plan.magnitude ? 'right' : 'left'
     // Anchor at the cell's full x — the pane clip trims the under-pane
-    // glyphs exactly as the DOM's sticky pane covers them.
+    // glyphs exactly as the pane's opaque paint covers them.
     const textX = plan.magnitude ? plan.x + view.width - CELL_PADDING : plan.x + CELL_PADDING
     // The font is assigned only on change: a column's cells usually
     // share one variant, so the per-cell assignment collapses to a

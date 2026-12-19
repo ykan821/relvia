@@ -450,8 +450,7 @@ body {
   }
 }
 
-.column-flash,
-.row-flash {
+.column-flash {
   animation: column-flash 900ms ease-out;
 }
 

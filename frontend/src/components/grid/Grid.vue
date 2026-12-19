@@ -40,7 +40,6 @@ import {
   DropdownMenuTrigger,
 } from 'reka-ui'
 import { MENU_CARD_CLASS } from '@/components/ui/menuSurface'
-import UiCheckbox from '@/components/ui/UiCheckbox.vue'
 import GridOverlayCell from './GridOverlayCell.vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { useSettingsStore } from '@/stores/settings'
@@ -48,8 +47,8 @@ import { binaryLabel, isBinaryValue } from '@/lib/cellDisplay'
 import { isMagnitudeType } from '@/lib/mysqlTypes'
 import type { GridColumn } from './contract'
 import { cellDisplay, cellMarks, isNull } from '@/lib/cellDisplay'
-import { frozenBgRecipe, mutedItalicOf } from './paint'
-import { cellSetHas, cellSetSize, type CellSet } from './cellSelection'
+import { mutedItalicOf } from './paint'
+import { cellSetSize, type CellSet } from './cellSelection'
 import { DRAG_SPEED_X_PX, dragGate, edgeRamp } from './contract'
 import type { GridInstance, CellIconEntry, GridView, OverlayCell, RowTone } from './contract'
 import { walkSelectionBounds, type SelectionBounds } from './selectionBounds'
@@ -163,16 +162,11 @@ const props = withDefaults(defineProps<{
    *  its flips. */
   headerTypes?: boolean
   headerComments?: boolean
-  /** The body's renderer: the DOM row v-for (default) or the canvas
-   *  bitmap. `canvas` is the phase-4 experimental region — text
-   *  columns only until the icon/checkbox overlays land. */
-  dataRegion?: 'dom' | 'canvas'
 }>(), {
   cornerMenu: true,
   rowNumbers: undefined,
   headerTypes: undefined,
   headerComments: undefined,
-  dataRegion: 'dom',
 })
 
 const emit = defineEmits<{
@@ -242,15 +236,15 @@ const viewport = ref<HTMLElement | null>(null)
 const header = ref<HTMLElement | null>(null)
 /** The header's overflow-hidden box — programmatically scrolled (an
  *  overflow:hidden element still accepts scrollLeft), so the header
- *  scrolls exactly like the body and frozen columns pin the same way
- *  in both: sticky cells, no per-frame JS. */
+ *  scrolls exactly with the viewport and frozen columns pin by
+ *  sticky, no per-frame JS. */
 const headerScroll = ref<HTMLElement | null>(null)
 
 /** The row under the pointer, for the hover stripe. Tracked by
  *  coordinates from one viewport mousemove, not per-row listeners:
- *  virtualized rows enter and leave the DOM under a still pointer,
- *  which never fires enter events — the y math stays correct through
- *  every window swap. */
+ *  the body is one bitmap — there are no row elements to hang
+ *  listeners on, and the y math stays correct through every window
+ *  swap. */
 const hoveredRow = ref(-1)
 
 /** Row under a client y; -1 above the first row. */
@@ -982,14 +976,9 @@ const virtualizer = useVirtualizer(
   })),
 )
 
-/** The row window, hoisted once — the gutter and the body iterate the
- *  same list (the canvas region consumes it as its paint window). */
+/** The row window, hoisted once — the gutter, the canvas paint window
+ *  and the overlay cells iterate the same list. */
 const virtualRows = computed(() => virtualizer.value?.getVirtualItems() ?? [])
-
-/** The canvas body replaces the DOM row v-for; every other layer (the
- *  editor overlay, the selection boxes, the event routing) is
- *  region-blind and stays as-is. */
-const canvasBody = computed(() => props.dataRegion === 'canvas')
 
 /** Force one virtualizer re-sync (fresh mount, KeepAlive re-attach)
  *  through the adapter's own options-change entry point. Upstream
@@ -1133,10 +1122,11 @@ const paneWidth = computed(() => offsets.value[pinnedCount.value] ?? 0)
  *  badges carry the state regardless. */
 const paneScrolls = computed(() => totalWidth.value > viewportWidth.value)
 
-/** The rendered column set: the pinned pane (always in the DOM —
+/** The rendered column set: the pinned pane (always rendered —
  *  virtualization skips only the scrolled side) plus the scrolled
- *  window. Header and body iterate this one list; a frozen cell and a
- *  scrolled cell differ only in positioning, never in content. */
+ *  window. Header, canvas and overlay cells iterate this one list; a
+ *  frozen cell and a scrolled cell differ only in positioning, never
+ *  in content. */
 const gridCells = computed(() => {
   const cells: GridView[] = []
   for (let slot = 0; slot < pinnedCount.value; slot++) {
@@ -1171,16 +1161,16 @@ const gridCells = computed(() => {
   return cells
 })
 
-/** The canvas mode's component overlays: the visible checkbox and icon
+/** The canvas body's component overlays: the visible checkbox and icon
  *  cells stay DOM above the bitmap — the control and the glyph are
  *  components the bitmap cannot draw. An icon beats a checkbox (the
- *  DOM cell renders the checkbox wrapper with the icon glyph inside),
- *  and a ghost-dragged column offsets its overlays by the same grab
- *  base + live dx the bitmap floats. Pinned cells live in their own
- *  layer: the wrapper counter-translates horizontally in onScroll, so
- *  the cells keep content coordinates while staying viewport-stable. */
+ *  overlay cell renders the checkbox wrapper with the icon glyph
+ *  inside), and a ghost-dragged column offsets its overlays by the
+ *  same grab base + live dx the bitmap floats. Pinned cells live in
+ *  their own layer: the wrapper counter-translates horizontally in
+ *  onScroll, so the cells keep content coordinates while staying
+ *  viewport-stable. */
 function overlayCellList(pinned: boolean): OverlayCell[] {
-  if (!canvasBody.value) return []
   const cells: OverlayCell[] = []
   for (const row of virtualRows.value) {
     for (const view of gridCells.value) {
@@ -1276,10 +1266,6 @@ function textWidth(text: string, font: string): number {
  *  shows in (user data font, user scale). Empty grids render no cells;
  *  a blank font simply skips the body half of the measurement. */
 function cellFont(): string {
-  const probe = viewport.value?.querySelector<HTMLElement>('[data-cell]')
-  if (probe) return getComputedStyle(probe).font
-  // Canvas mode renders no data-cell elements — the paint probe
-  // carries the same font-mono text-data stack for the measurement.
   const paintProbe = viewport.value?.querySelector<HTMLElement>('[data-pal="font"]')
   return paintProbe ? getComputedStyle(paintProbe).font : ''
 }
@@ -1470,7 +1456,6 @@ function releaseHeaderDrag(): void {
       ? [
           header.value?.querySelector<HTMLElement>(`[data-col="${settleKey}"]`),
           editorCell.value?.index === draggedIndex ? editorEl.value : null,
-          ...(viewport.value?.querySelectorAll<HTMLElement>(`[data-cell$=",${settleKey}"]`) ?? []),
         ].filter((el): el is HTMLElement => !!el)
       : []
   const floated = new Map(settle.map((el) => [el, el.getBoundingClientRect().left]))
@@ -1502,11 +1487,12 @@ function flipElement(el: HTMLElement, dx: number): void {
 /** The grid's answer to a column reorder: a FLIP — the columns slide
  *  from where the eye last saw them. The header element is its
  *  column's position probe (raw-index keyed, stable across the
- *  permutation); every visible cell then shares its column's dx, one
- *  compositor transform each. A header drag's preview changes go
- *  through the same watcher (the yield IS the FLIP); the floating
- *  column sits out — it follows the ghost transform 1:1 with the
- *  pointer, and an easing under it would fight the hand. */
+ *  permutation); the open editor then shares its column's dx, one
+ *  compositor transform each (the bitmap repaints in place). A header
+ *  drag's preview changes go through the same watcher (the yield IS
+ *  the FLIP); the floating column sits out — it follows the ghost
+ *  transform 1:1 with the pointer, and an easing under it would fight
+ *  the hand. */
 watch(
   () => headerPreviewOrder.value ?? props.columnOrder,
   async () => {
@@ -1539,13 +1525,6 @@ watch(
     if (editor && editorEl.value && String(editor.index) !== draggedKey) {
       const dx = dxByIndex.get(String(editor.index))
       if (dx !== undefined) flipElement(editorEl.value, dx)
-    }
-    const cells = viewport.value?.querySelectorAll<HTMLElement>('[data-cell]') ?? []
-    for (const el of cells) {
-      const index = el.dataset.cell?.split(',')[1]
-      if (index === draggedKey) continue // the floating column follows the ghost
-      const dx = index != null ? dxByIndex.get(index) : undefined
-      if (dx !== undefined) flipElement(el, dx)
     }
   },
 )
@@ -1583,8 +1562,8 @@ function onScroll(): void {
   // the box's own stick (see stickPaneBox); the scrollLeft ref updates
   // in column-window grains, the box tracks every pixel.
   stickPaneBox()
-  // The canvas mode's pinned overlay layer counter-translates the same
-  // way — the overlay cannot inherit the DOM body's sticky.
+  // The pinned overlay layer counter-translates the same way — sticky
+  // pinning is out of reach for an absolute overlay layer.
   if (overlayPinnedEl.value)
     overlayPinnedEl.value.style.transform = `translateX(${element.scrollLeft}px)`
   // A teleported overlay must follow its cell across scrolls.
@@ -1717,26 +1696,21 @@ function breatheRow(row: number): void {
 }
 
 // --- the slot-swap slide (the drag-motion model's settle for virtual
-// grids): rows render by slot, elements never move, so a reorder FLIPs
-// slots — each affected slot animates from the offset its new content
-// occupied. Fixed row heights keep the offsets arithmetic; only the
-// residual (a still-running flight's transform) is read off the DOM. ---
+// grids): the gutter renders by slot, elements never move, so a reorder
+// FLIPs slots — each affected slot animates from the offset its new
+// content occupied. Fixed row heights keep the offsets arithmetic; only
+// the residual (a still-running flight's transform) is read off the
+// DOM. ---
 const ROW_SLIDE_MS = 150
-
-function bodyRowEl(index: number): HTMLElement | null {
-  const el = viewport.value?.querySelector(`div[data-index="${index}"]`)
-  return el instanceof HTMLElement ? el : null
-}
 
 function gutterRowEl(index: number): HTMLElement | null {
   const el = gutterInner.value?.querySelector(`button[data-index="${index}"]`)
   return el instanceof HTMLElement ? el : null
 }
 
-/** One flight. The row stays above its siblings for the duration: a
- *  transformed row opens a stacking context (see the row-positioning
- *  note in the template), and without the lift its pinned cells would
- *  slip under the siblings it crosses. */
+/** One flight. The flying element stays above its siblings for the
+ *  duration: a transformed element opens a stacking context, and
+ *  without the lift it would slip under the siblings it crosses. */
 function slideElement(target: HTMLElement | null, from: number): void {
   if (!target || from === 0) return
   target.style.zIndex = '20'
@@ -1756,16 +1730,18 @@ function slideElement(target: HTMLElement | null, from: number): void {
 /** An in-place reorder's slide. The host captures its row order before
  *  the move verb, mutates, then hands the per-slot displacement
  *  (new index → old index, from rowMotion.slotMoves) here — same tick
- *  as the mutation, before the re-render: each slot still shows its
- *  previous content, and that mid-flight transform belongs to the row
- *  now leaving it, so it is sampled as the row's residual. */
+ *  as the mutation, before the re-render: the gutter button at the old
+ *  slot still shows its previous content, and that mid-flight
+ *  transform belongs to the row now leaving it, so it is sampled as
+ *  the incoming row's residual. The bitmap body repaints in place;
+ *  the slide belongs to the gutter buttons and the open editor. */
 function slideRows(moves: Map<number, number>): void {
   if (moves.size === 0) return
   const el = viewport.value
   if (!el) return
   const residual = new Map<number, number>()
   for (const oldIndex of new Set(moves.values())) {
-    const row = bodyRowEl(oldIndex)
+    const row = gutterRowEl(oldIndex)
     if (row) residual.set(oldIndex, parseTransformY(getComputedStyle(row).transform))
   }
   void nextTick().then(() => {
@@ -1773,7 +1749,6 @@ function slideRows(moves: Map<number, number>): void {
       if (!slotInView(newIndex, el.scrollTop, el.clientHeight, ROW_HEIGHT)) continue
       if (!slotInView(oldIndex, el.scrollTop, el.clientHeight, ROW_HEIGHT)) continue
       const from = slideFromOffset(oldIndex, newIndex, residual.get(oldIndex) ?? 0, ROW_HEIGHT)
-      slideElement(bodyRowEl(newIndex), from)
       slideElement(gutterRowEl(newIndex), from)
       if (editorCell.value?.row === newIndex) {
         slideElement(editorEl.value?.parentElement ?? null, from)
@@ -1790,17 +1765,6 @@ function slideRows(moves: Map<number, number>): void {
 function previewText(row: number, index: number, value: unknown): unknown {
   const draft = pendingFillText(row, index)
   return draft === null ? value : draft
-}
-
-/** The frozen cell's background — the shared recipe (grid/paint) over
- *  the row's tone and marks. */
-function frozenCellBg(row: number, index: number): string {
-  return frozenBgRecipe(
-    bodyDecorations.value.rowTone(row),
-    settings.rowStripe && row % 2 === 1,
-    bodyDecorations.value.isMarked(row, index, 'fill-pending'),
-    cellSetHas(props.changedCells, row, index),
-  )
 }
 
 /** The frozen header cell's backdrop: the header tint (bg-muted/75)
@@ -1847,31 +1811,6 @@ function onGutterWheel(event: WheelEvent): void {
   if (event.cancelable) event.preventDefault()
 }
 
-// --- selection paints on the cells themselves — no overlay box, no
-// pane twin, no follow. The tint and the region border are one inline
-// box-shadow list: the fill via an oversized inset spread, the border
-// as 1px inset lines on exactly the edges where the set-neighbor is
-// absent. Zero layout impact (a real border would shift the text on
-// appearance), stackable over the changed-cell fill and the frozen
-// backdrop (shadows paint above background-color), and pinned cells
-// carry their own paint — the border crosses the pane natively. A
-// picked column paints the same way (one column, all rows).
-// The paint is a SNAP on purpose: transitioning shadows repaint every
-// interpolating cell every frame, and the 999px spread makes each of
-// those paints large — one crossing animates dozens of cells and the
-// frame budget dies. The spreadsheet convention snaps per cell too. ---
-const SELECTION_TINT = 'inset 0 0 0 999px color-mix(in oklab, var(--primary) 10%, transparent)'
-// A captured fill's queued cells while the edit session runs: the same
-// hue family as the editor ring (one operation), one step lighter than
-// the selection tint and frameless — it is a promise, not a selection.
-// The commit hands the paint over to the staged tint (success).
-const PENDING_FILL_TINT = 'inset 0 0 0 999px color-mix(in oklab, var(--primary) 7%, transparent)'
-// The floating column during a header drag: the same tint family one
-// step lighter still — a held thing, not a selected one.
-const GHOST_COLUMN_TINT = 'inset 0 0 0 999px color-mix(in oklab, var(--primary) 5%, transparent)'
-const PANE_EDGE_SHADOW =
-  '2px 0 4px -2px color-mix(in oklab, var(--foreground) 30%, transparent)' // mirrors .pane-edge
-
 /** A plain header click picks the column alone; Ctrl/Cmd+click toggles
  *  it into the pick — multi-column selection for the batch verbs. A
  *  finished header drag consumes its own release click (the drag was
@@ -1880,28 +1819,6 @@ function headerClick(event: MouseEvent, index: number): void {
   if (headerConsumed) return
   if (event.ctrlKey || event.metaKey) toggleColumn(index)
   else selectColumn(index)
-}
-
-/** One cell's shadow stack: the pane edge (the last pinned cell) plus
- *  the selection's fill and boundary lines — only where the cell
- *  itself is the painter: a column paints its own selection when its
- *  range's box does not own it (the pane's twin absent, or a
- *  non-contiguous set the box cannot follow); scrolled cells likewise
- *  hand off to the range box when it owns their range. */
-function cellShadow(row: number, index: number, paneEdge: boolean, painted: boolean): string | undefined {
-  const parts: string[] = []
-  if (paneEdge) parts.push(PANE_EDGE_SHADOW)
-  const marked = bodyDecorations.value.isMarked
-  if (painted && marked(row, index, 'selected')) {
-    parts.push(SELECTION_TINT)
-    if (!marked(row - 1, index, 'selected')) parts.push('inset 0 1px 0 0 var(--primary)')
-    if (!marked(row + 1, index, 'selected')) parts.push('inset 0 -1px 0 0 var(--primary)')
-    if (!marked(row, index - 1, 'selected')) parts.push('inset 1px 0 0 0 var(--primary)')
-    if (!marked(row, index + 1, 'selected')) parts.push('inset -1px 0 0 0 var(--primary)')
-  }
-  if (marked(row, index, 'fill-pending')) parts.push(PENDING_FILL_TINT)
-  if (marked(row, index, 'ghost-column')) parts.push(GHOST_COLUMN_TINT)
-  return parts.length > 0 ? parts.join(', ') : undefined
 }
 
 /** A slot the eye can see: the pane's own columns, plus scrolled
@@ -2322,9 +2239,9 @@ defineExpose({
     <!-- header row: the corner slot (the table's own options menu)
          sits left of the clipped header box, in line with the gutter
          below. The header scrolls its own clipped box in lockstep with
-         the body (overflow:hidden still accepts programmatic
-         scrollLeft), so frozen cells pin by the same sticky rule as
-         the body's. -->
+         the viewport (overflow:hidden still accepts programmatic
+         scrollLeft), so frozen cells pin by the same sticky rule the
+         editor cell follows. -->
     <div class="flex">
       <div
         class="flex shrink-0 items-center justify-center border-b border-r border-border bg-muted/75"
@@ -2545,7 +2462,6 @@ defineExpose({
              layers below it (controls, selection boxes, the editor)
              paint above it by DOM order. -->
         <GridCanvas
-          v-if="canvasBody"
           :viewport="viewport"
           :rows="rows"
           :grid-cells="gridCells"
@@ -2573,12 +2489,12 @@ defineExpose({
         <!-- Icon and checkbox cells ride the DOM above the bitmap: the
              control and the glyph stay components, the bitmap paints
              nothing under them. The pinned layer counter-translates
-             horizontally in onScroll — sticky positioning is a DOM
-             body affordance the overlay cannot inherit. Both layers
+             horizontally in onScroll — sticky positioning is out of
+             reach for an absolute overlay layer. Both layers
              render the one overlay-cell component; they differ only
              in positioning, never in content. -->
         <div
-          v-if="canvasBody && pinnedOverlayCells.length"
+          v-if="pinnedOverlayCells.length"
           ref="overlayPinnedEl"
           class="pointer-events-none absolute inset-0"
         >
@@ -2594,7 +2510,7 @@ defineExpose({
           />
         </div>
         <div
-          v-if="canvasBody && scrolledOverlayCells.length"
+          v-if="scrolledOverlayCells.length"
           class="pointer-events-none absolute inset-0"
         >
           <GridOverlayCell
@@ -2608,157 +2524,6 @@ defineExpose({
             :focus-tint="FOCUS_CELL_TINT"
           />
         </div>
-        <template v-if="!canvasBody">
-        <!-- Rows position by `top`, not transform: a transformed row is
-             a stacking context, and the frozen cells' z-index (the pane
-             sits above scrolled content) would stay trapped inside it.
-             The row is flex so the pinned cells (sticky = in-flow) lay
-             out left-to-right at their column offsets. -->
-        <div
-          v-for="virtualRow in virtualRows"
-          :key="virtualRow.index"
-          :data-index="virtualRow.index"
-          class="absolute left-0 top-0 flex w-full border-b border-(--grid-line) font-mono text-data"
-          :class="[
-            rowTint(virtualRow.index),
-            virtualRow.index === flashedRow ? 'row-flash' : '',
-          ]"
-          :style="{
-            top: virtualRow.start + 'px',
-            height: ROW_HEIGHT + 'px',
-            lineHeight: ROW_HEIGHT + 'px',
-          }"
-        >
-          <div
-            v-for="view in gridCells"
-            :key="view.column.name"
-            :class="[
-              view.pinned ? 'sticky z-10 h-full shrink-0' : 'absolute top-0 h-full',
-              'truncate px-2',
-              view.left > 0 ? 'border-l border-border/25' : '',
-              isMagnitudeType(view.column.type) ? 'text-right' : '',
-              !view.pinned && cellSetHas(changedCells, virtualRow.index, view.index)
-                ? 'bg-success/12'
-                : '',
-              view.column.name === revealedColumn ? 'column-flash' : '',
-              headerDragged === view.column.name ? 'z-10' : '',
-              ...cellClasses(
-                view.index,
-                previewText(virtualRow.index, view.index, rows[virtualRow.index]?.[view.index] ?? null),
-              ),
-            ]"
-            :style="
-              view.pinned
-                ? {
-                    // A header drag floats the whole column — cells move
-                    // with the header on the ghost's base, one body.
-                    left:
-                      (headerDragged === view.column.name
-                        ? headerGrabLeft + headerGhostDx
-                        : view.left) + 'px',
-                    width: view.width + 'px',
-                    background: frozenCellBg(virtualRow.index, view.index),
-                    boxShadow: cellShadow(
-                      virtualRow.index,
-                      view.index,
-                      view.slot === pinnedCount - 1 && paneScrolls,
-                      !boxPaintsPane,
-                    ),
-                  }
-                : {
-                    left:
-                      (headerDragged === view.column.name
-                        ? headerGrabLeft + headerGhostDx
-                        : view.left) + 'px',
-                    width: view.width + 'px',
-                    boxShadow: cellShadow(
-                      virtualRow.index,
-                      view.index,
-                      false,
-                      !boxPaintsScrolled,
-                    ),
-                  }
-            "
-            :data-cell="`${virtualRow.index},${view.index}`"
-          >
-            <!-- The row's inline line-height (= ROW_HEIGHT, px) is the
-                 single source both text states inherit — one baseline
-                 rule, and neither side scales with the UI zoom (a rem
-                 leading would grow the line box while the row and the
-                 data font stay px). At the 12px step the input's text
-                 sits level with the block flow (at the old 11px step
-                 it sat ~1px lower, which pt-px on the plain cell
-                 compensated — the step bump turned that into an
-                 overshoot). The input stays unshifted so its editing
-                 ring aligns with the cell border exactly. Measured, not
-                 derived. -->
-            <!-- The checkbox editor's cell: the control is ALWAYS on —
-                 a plain click anywhere in the cell or Space writes
-                 directly, no edit session (the "display stays text"
-                 rule bends for exactly this kind). The wrapper covers
-                 the whole cell (inset-0, past the cell's padding) and
-                 carries the focused tint on its OWN layer, the way the
-                 text cells carry theirs on their input: a toggled cell
-                 is staged at once, and the staged tint and the focused
-                 tint on one element would resolve by stylesheet order, not by
-                 intent. The control itself is display only (no pointer
-                 events) — the click belongs to the cell, so the native
-                 box never flips a second time; the keydown is bound on
-                 the checkbox's root so the focused cell keeps the grid's
-                 keyboard (arrows walk, Space toggles). -->
-            <div
-              v-if="isCheckboxCell(virtualRow.index, view.index)"
-              class="absolute inset-0 flex items-center justify-center"
-              :class="[
-                isCheckboxCellDisabled(virtualRow.index, view.index)
-                  ? 'cursor-not-allowed'
-                  : 'cursor-pointer',
-                isFocusedCell(virtualRow.index, view.index) ? FOCUS_CELL_TINT : '',
-              ]"
-              @keydown="onEditKeydown"
-            >
-              <UiCheckbox
-                v-if="!cellIconEntry(view.column, rows[virtualRow.index]?.[view.index] ?? null)"
-                class="pointer-events-none"
-                :model-value="(rows[virtualRow.index]?.[view.index] ?? null) === true"
-                :disabled="isCheckboxCellDisabled(virtualRow.index, view.index)"
-              />
-              <!-- the icon checkbox cell: the host's icon
-                   paints the checked mark (the Key column's toggle —
-                   unchecked keeps the cell empty); the checkbox's whole
-                   machinery (whole-cell click, Space, focus tint) runs
-                   on it unchanged -->
-              <component
-                :is="cellIconEntry(view.column, rows[virtualRow.index]?.[view.index] ?? null)?.icon"
-                v-else
-                class="pointer-events-none size-2.5"
-                :class="cellIconEntry(view.column, rows[virtualRow.index]?.[view.index] ?? null)?.class ?? ''"
-                :title="display(rows[virtualRow.index]?.[view.index] ?? null)"
-              />
-            </div>
-            <template v-else>
-              <!-- an icon column's mark: the glyph in the value's
-                   stead, the text under the title (the value stays
-                   the copy payload) -->
-              <div
-                v-if="cellIconEntry(view.column, rows[virtualRow.index]?.[view.index] ?? null)"
-                class="absolute inset-0 flex items-center px-2"
-                :class="isFocusedCell(virtualRow.index, view.index) ? FOCUS_CELL_TINT : ''"
-                :title="display(rows[virtualRow.index]?.[view.index])"
-              >
-                <component
-                  :is="cellIconEntry(view.column, rows[virtualRow.index]?.[view.index] ?? null)?.icon"
-                  class="size-2.5"
-                  :class="cellIconEntry(view.column, rows[virtualRow.index]?.[view.index] ?? null)?.class ?? ''"
-                />
-              </div>
-              <template v-else-if="!isFocusedCell(virtualRow.index, view.index)">
-                {{ cellMarks(display(previewText(virtualRow.index, view.index, rows[virtualRow.index]?.[view.index]))) }}
-              </template>
-            </template>
-          </div>
-        </div>
-        </template>
         <!-- Keep the first press and release on the original cell until the drag ends.
              Later presses inside the input use the browser's native text selection. -->
         <div
