@@ -570,8 +570,7 @@ function isFocusedCell(row: number, column: number): boolean {
   return cell !== null && cell.row === row && cell.column === column
 }
 
-/** The focused cell's tint, one literal site for the whole file — the
- *  design audit budgets each primary-class occurrence. */
+/** DOM controls match the canvas focusTint for text cells. */
 const FOCUS_CELL_TINT = 'bg-primary/25'
 
 /** True when a focus destination lies inside the session's own
@@ -1867,6 +1866,41 @@ const editorCell = computed(() => {
   }
 })
 
+// A plain click opens an edit session immediately. Keep its original
+// ink on the bitmap until the draft needs native rendering (IME or
+// edits): the pristine draft equals the display, so the bitmap's
+// glyphs stand in for the input's — one rasterizer for every state.
+// The input's own box never gates this: a column sized to its content
+// overflows the input (the entry button's pr-6 steals from it) while
+// the bitmap still paints the string, ellipsized short of the button.
+const bitmapDraft = ref(false)
+watch(
+  [editorCell, editing, editDiverged, composing, editDraft, dateKind, comboOptions, textAction],
+  () => {
+    const cell = editorCell.value
+    bitmapDraft.value = !!(
+      editorInput.value &&
+      cell &&
+      editing.value &&
+      !composing.value &&
+      !editDiverged.value &&
+      editDraft.value === focusDisplay(cell.value) &&
+      !(isMagnitudeType(cell.column.type) && (dateKind.value || comboOptions.value !== null || textAction.value))
+    )
+  },
+  { flush: 'post' },
+)
+
+/** The entry button's reservation for the focused cell's bitmap ink —
+ *  the canvas fits the pristine draft short of the button the way the
+ *  input's pr-6 keeps its native glyphs clear of it. */
+const focusRightPad = computed(
+  () =>
+    (dateKind.value && dateKind.value !== 'time') || comboOptions.value !== null || textAction.value
+      ? 24
+      : 0,
+)
+
 watch(editorCell, () => {
   if (overlayOpen.value) scheduleOverlay()
 })
@@ -2469,6 +2503,8 @@ defineExpose({
           :content-width="contentWidth"
           :focused-cell="focusedCell"
           :editing="editing"
+          :bitmap-draft="bitmapDraft"
+          :focus-right-pad="focusRightPad"
           :decorations="bodyDecorations"
           :preview-text="previewText"
           :fill-draft="editDraft"
@@ -2557,26 +2593,23 @@ defineExpose({
                   : (cellHint?.(editorCell.column) ?? display(editorCell.value))
               "
               :readonly="!editing"
-              class="absolute inset-0 h-full w-full cursor-text px-2 font-mono text-data text-foreground not-italic outline-none"
+              class="absolute inset-0 h-full w-full cursor-text font-mono text-data not-italic outline-none"
               :class="[
-                // Navicat's three-state read: selected = deep fill, no
-                // caret (it hides behind caret-transparent — the input
-                // still keeps caret placement, selection and scrolling
-                // for the edit entry); selection = light fill; editing
-                // = border + opened background (green once diverged,
-                // red while the editor rejects the draft).
+                // The wrapper's left border already consumes one pixel.
+                editorCell.left > 0 ? 'pl-[7px]' : 'pl-2',
+                // Keep the idle input interactive for caret placement.
+                // A pristine draft keeps the bitmap ink under the native caret.
                 editing
-                  ? 'bg-background ring-1 ring-inset ' +
+                  ? (bitmapDraft
+                      ? 'bg-transparent text-transparent caret-foreground selection:bg-primary selection:text-primary-foreground '
+                      : 'bg-background text-foreground ') +
+                    'ring-1 ring-inset ' +
                     (editResolution === 'invalid'
                       ? 'ring-error'
                       : editDiverged
                         ? 'ring-success'
                         : 'ring-primary')
-                  : FOCUS_CELL_TINT + ' caret-transparent',
-                !editing && isNull(editorCell.value)
-                  ? 'placeholder:text-muted-foreground/60' +
-                    (settings.nullStyle === 'italic-gray' ? ' placeholder:italic' : '')
-                  : '',
+                  : 'opacity-0',
                 // the focused cell must not shift the glyphs: numeric
                 // columns keep the plain cell's right alignment; the
                 // calendar and chevron entries reserve the right edge
@@ -2584,7 +2617,7 @@ defineExpose({
                 editing &&
                   ((dateKind && dateKind !== 'time') || comboOptions !== null || textAction)
                   ? 'pr-6'
-                  : '',
+                  : 'pr-2',
               ]"
               spellcheck="false"
               @beforeinput="editBeforeinput"

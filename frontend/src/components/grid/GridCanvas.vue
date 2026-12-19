@@ -26,9 +26,9 @@
  * bands, changed fills, the pane's opaque frozen backgrounds, then
  * the shadow-stack tints (selection/fill/ghost) and separators OVER
  * those backgrounds (box-shadows paint above the cell's own
- * background), then text (the focused cell's glyphs belong to the DOM
- * editor; checkbox and icon cells ride the DOM overlay layer), the
- * pane-edge shadow, and the reveal flash.
+ * background), then text (an open edit session's glyphs belong to
+ * the DOM editor; checkbox and icon cells ride the DOM overlay
+ * layer), the pane-edge shadow, and the reveal flash.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
@@ -83,6 +83,11 @@ const props = defineProps<{
    *  nothing (the session gates in the paint watches below); the flag
    *  is those gates' witness. */
   editing: boolean
+  bitmapDraft: boolean
+  /** The entry button's reservation for the focused cell's ink while
+   *  the bitmap paints its pristine draft — the same pr-6 the input
+   *  carries in native rendering. */
+  focusRightPad: number
   /** The machine's row tones and column marks — the one projection
    *  every consumer reads. Its identity changes whenever a paint input
    *  (hover, focus, selection, the ghost column's name) moves. */
@@ -163,6 +168,7 @@ onMounted(() => {
 // --- palette ------------------------------------------------------------
 
 interface Palette {
+  editorBackground: string
   backdrop: string
   foreground: string
   nullForeground: string
@@ -171,12 +177,21 @@ interface Palette {
   columnLine: string
   font: string
   fontSize: number
+  /** The data font's line-box half (TextMetrics font bounding box):
+   *  the canvas places its glyphs by the same half-leading rule the
+   *  DOM editor's line-height follows, so the focused input and the
+   *  bitmap agree on where the text sits (the ink-measured parity the
+   *  px text rhythm established). Bold and italic share the em box —
+   *  one measurement serves every variant. */
+  fontAscent: number
+  fontDescent: number
   /** Scrolled cells: the translucent row-tone fills. */
   tone: { deleted: string; moved: string; focused: string; hovered: string }
   zebra: string
   changed: string
   /** The shadow stack's tints and lines (mix recipes, resolved). */
   selectionTint: string
+  focusTint: string
   pendingTint: string
   ghostTint: string
   boundary: string
@@ -212,6 +227,23 @@ function resolveForegroundColor(recipe: string): string {
   return getComputedStyle(probe).color
 }
 
+// A scratch context for the font's line-box metrics; the bitmap's own
+// context works too, but the palette can build before the first draw.
+let metricsCtx: CanvasRenderingContext2D | null = null
+
+/** The data font's ascent and descent, as the layout engine reports
+ *  them — the same numbers a line box's half-leading divides. */
+function fontBoxMetrics(fontStyle: CSSStyleDeclaration): { fontAscent: number; fontDescent: number } {
+  metricsCtx ??= document.createElement('canvas').getContext('2d')
+  if (!metricsCtx) return { fontAscent: Number.parseFloat(fontStyle.fontSize) || 0, fontDescent: 0 }
+  metricsCtx.font = `${Number.parseFloat(fontStyle.fontSize)}px ${fontStyle.fontFamily}`
+  const metrics = metricsCtx.measureText('0')
+  return {
+    fontAscent: metrics.fontBoundingBoxAscent,
+    fontDescent: metrics.fontBoundingBoxDescent,
+  }
+}
+
 function palette(): Palette {
   if (paletteCache) return paletteCache
   const probe = probeEl.value
@@ -233,6 +265,7 @@ function palette(): Palette {
     // The grid root paints bg-card; the backdrop must match it, not
     // the app shell's --background.
     backdrop: read('backdrop'),
+    editorBackground: resolveColor('var(--background)'),
     foreground: read('foreground', 'color'),
     nullForeground: read('nullForeground', 'color'),
     fkForeground: resolveForegroundColor('var(--primary)'),
@@ -240,6 +273,7 @@ function palette(): Palette {
     columnLine: read('columnLine', 'borderLeftColor'),
     font: fontStyle.fontFamily,
     fontSize: Number.parseFloat(fontStyle.fontSize),
+    ...fontBoxMetrics(fontStyle),
     tone: {
       deleted: read('deleted'),
       moved: read('moved'),
@@ -249,6 +283,7 @@ function palette(): Palette {
     zebra: read('zebra'),
     changed: read('changed'),
     selectionTint: stack('transparent', 'var(--primary)', 10),
+    focusTint: stack('transparent', 'var(--primary)', 25),
     pendingTint: stack('transparent', 'var(--primary)', 7),
     ghostTint: stack('transparent', 'var(--primary)', 5),
     boundary: stack('transparent', 'var(--primary)', 100),
@@ -280,6 +315,8 @@ const paintInputs = computed(() => [
   props.gridCells,
   props.virtualRows,
   props.focusedCell,
+  props.editing,
+  props.bitmapDraft,
   props.decorations,
   props.ghost,
   props.contentWidth,
@@ -296,9 +333,8 @@ watch(paintInputs, schedule)
 let paintedPending = false
 
 /** Staged-data flips during a plain single-cell edit paint nothing:
- *  the staged cell is the focused one, whose glyphs the DOM editor
- *  paints and whose changed tint hides beneath the editor's opaque
- *  background. The commit's flip lands after `editing` has cleared,
+ *  the first draft change hands the cell to the opaque input.
+ *  The commit's flip lands after `editing` has cleared,
  *  so it repaints; a host replacing data mid-session bumps dataEpoch,
  *  which aborts the session before its rows arrive. */
 watch([() => props.rows, () => props.changedCells], () => {
@@ -460,7 +496,12 @@ function draw(): void {
   // shifted back by the live offsets every frame.
   canvas.style.transform = `translate(${scrollLeft}px, ${scrollTop}px)`
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.textBaseline = 'middle'
+  // Glyphs sit by the line box's half-leading rule (line-height =
+  // ROW_HEIGHT, the one source the editor input inherits) rather than
+  // the em middle — the focused input and the bitmap must agree on
+  // where the text sits.
+  ctx.textBaseline = 'alphabetic'
+  const textBase = (ROW_HEIGHT - pal.fontAscent - pal.fontDescent) / 2 + pal.fontAscent
   // Row bands and separators span the content, not the viewport.
   const span = Math.max(0, Math.min(width, props.contentWidth - scrollLeft))
 
@@ -597,6 +638,17 @@ function draw(): void {
         ctx.fillStyle = pal.pendingTint
         ctx.fillRect(plan.left, y, plan.vw, ROW_HEIGHT - 1)
       }
+      // Paint beneath the glyphs so focus never tints the ink.
+      if (
+        props.focusedCell?.column === plan.view.index &&
+        props.focusedCell.row === row.index &&
+        (!props.editing || props.bitmapDraft) &&
+        !plan.checkbox &&
+        !props.isIconCell(row.index, plan.view.index)
+      ) {
+        ctx.fillStyle = props.editing ? pal.editorBackground : pal.focusTint
+        ctx.fillRect(plan.left, y, plan.vw, ROW_HEIGHT - 1)
+      }
     }
     if (props.ghost && plan.view.column.name === props.ghost.name) {
       ctx.fillStyle = pal.ghostTint
@@ -626,9 +678,10 @@ function draw(): void {
   // Layer 6 — text, one column at a time: the column-kind probes, the
   // identity marks, the fonts and the alignment resolve once per
   // column, and the straddling column's clip covers its rows in one
-  // save/restore. The focused cell's glyphs belong to the DOM editor
-  // overlay; checkbox columns ride the DOM overlay layer whole; icon
-  // cells stay a per-cell probe (their presence follows the value).
+  // save/restore. The input owns edited or scrolling drafts.
+  // Checkbox columns ride the DOM overlay layer whole;
+  // icon cells stay a per-cell probe (their presence follows the
+  // value).
   for (const plan of plans) {
     if (plan.checkbox || plan.vw <= 0 || plan.left >= width) continue
     const view = plan.view
@@ -653,7 +706,8 @@ function draw(): void {
       const y = row.start - scrollTop
       if (y + ROW_HEIGHT <= 0 || y >= height) continue
       const index = row.index
-      if (index === focusRow || props.isIconCell(index, view.index)) continue
+      if (index === focusRow && props.editing && !props.bitmapDraft) continue
+      if (props.isIconCell(index, view.index)) continue
       const value = props.previewText(index, view.index, props.rows[index]?.[view.index] ?? null)
       const text = displayedText(
         index,
@@ -673,8 +727,11 @@ function draw(): void {
         font = want
       }
       const variant = mutedItalic ? (plan.pk ? 'ib' : 'i') : plan.pk ? 'b' : ''
-      const shown = fitText(ctx, variant, text, view.width - CELL_PADDING * 2)
-      ctx.fillText(shown, textX, y + ROW_HEIGHT / 2)
+      // The focused cell's entry button rides above the bitmap while
+      // the session paints its pristine draft — fit short of it.
+      const entryPad = index === focusRow && props.editing ? props.focusRightPad : 0
+      const shown = fitText(ctx, variant, text, view.width - CELL_PADDING * 2 - entryPad)
+      ctx.fillText(shown, textX, y + textBase)
       if (plan.fk) {
         // The dashed underline sits on the text baseline, two pixels
         // below it (the DOM's underline-offset-2).
@@ -684,7 +741,7 @@ function draw(): void {
         ctx.setLineDash([2, 2])
         ctx.beginPath()
         const from = plan.magnitude ? textX - labelWidth : textX
-        const underY = y + ROW_HEIGHT / 2 + pal.fontSize * 0.35 + 2
+        const underY = y + textBase + 2
         ctx.moveTo(from + 0.5, underY)
         ctx.lineTo(from + labelWidth + 0.5, underY)
         ctx.stroke()
