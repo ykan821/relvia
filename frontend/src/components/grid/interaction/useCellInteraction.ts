@@ -370,7 +370,12 @@ export function useCellInteraction(host: CellInteractionHost) {
    *  numeric (the machine's address space); the named payload derives
    *  from it at commit, the paint keys are carried along as the set. */
   const editFill = ref<SelectionScope | null>(null)
-  const editFillCells = ref<CellSet>(cellSet())
+  /** The captured fill as identity keys, alive only while the session
+   *  runs (commit and cancel both clear the capture). The paint's
+   *  "these cells will receive the value" signal during typing — the
+   *  selection itself was spent at entry, and without this the batch
+   *  intent is invisible until the commit applies it. */
+  const fillPendingKeys = ref<CellSet>(cellSet())
 
   // --- the two press-drag machines: the cell rectangle and the gutter
   // span — one axis factory, two instances. The two never run at once
@@ -633,7 +638,7 @@ export function useCellInteraction(host: CellInteractionHost) {
     // scope cannot be re-derived here.
     const capture = fill !== undefined ? fill : selectionScopeCells()
     editFill.value = capture ? namedScope(capture) : null
-    editFillCells.value = capture ? captureAsCellSet(capture) : cellSet()
+    fillPendingKeys.value = capture ? captureAsCellSet(capture) : cellSet()
     // A NULL cell edits from empty: appending to the 'NULL' placeholder
     // would stage its literal text.
     const initial = replace && editFill.value ? '' : host.focusDisplay(raw)
@@ -689,14 +694,14 @@ export function useCellInteraction(host: CellInteractionHost) {
       else host.events.cellEdit({ row: cell.row, column: column.name, text })
     }
     editFill.value = null
-    editFillCells.value = cellSet()
+    fillPendingKeys.value = cellSet()
     return true
   }
 
   function cancelEdit(): void {
     editing.value = false
     editFill.value = null
-    editFillCells.value = cellSet()
+    fillPendingKeys.value = cellSet()
     publishedDraft = null
   }
 
@@ -733,13 +738,6 @@ export function useCellInteraction(host: CellInteractionHost) {
     }
     cancelEdit()
   }
-
-  /** The captured fill as identity keys, alive only while the session
-   *  runs (commit and cancel both clear the capture). The paint's
-   *  "these cells will receive the value" signal during typing — the
-   *  selection itself was spent at entry, and without this the batch
-   *  intent is invisible until the commit applies it. */
-  const fillPendingKeys = computed(() => editFillCells.value)
 
   /** The draft mirrored into every captured cell while the session runs,
    *  keystroke by keystroke — the batch effect is the gesture's whole
@@ -789,7 +787,7 @@ export function useCellInteraction(host: CellInteractionHost) {
     // Columns walk the display order (pins pull columns to the front):
     // the arrow key's "next" must be whatever sits next to the eye,
     // not the table's declaration neighbor.
-    const order = host.displayOrder?.() ?? props.columns.map((_, index) => index)
+    const order = displayOrder()
     const position = order.indexOf(cell.column)
     const column = order[Math.min(order.length - 1, Math.max(0, position + columnDelta))]
     setFocus(row, column)
@@ -1286,7 +1284,7 @@ export function useCellInteraction(host: CellInteractionHost) {
       (event.key === 'Home' || event.key === 'End')
     ) {
       event.preventDefault()
-      const order = host.displayOrder?.() ?? props.columns.map((_, index) => index)
+      const order = displayOrder()
       const home = event.key === 'Home'
       const vertical = event.ctrlKey || event.metaKey
       if (event.shiftKey) ensureSelectionAnchor()

@@ -317,18 +317,6 @@ const selectedRows = computed(() => view.selectedRows)
 const selectedColumns = computed(() => view.selectedColumns)
 const dragArmed = computed(() => view.dragArmed)
 const dragStarted = computed(() => view.dragStarted)
-const pendingFillText = (row: number, index: number): string | null =>
-  view.pendingFillText(row, index)
-
-function cancelEdit(): void {
-  handlers.cancelEdit()
-}
-function replaceDraft(text: string): void {
-  handlers.replaceDraft(text)
-}
-function clearFocus(): void {
-  handlers.clearFocus()
-}
 // A drag can end with a click on the common ancestor of two different cells.
 // Remember the original address even after mouseup clears the selection gesture.
 let pressedCell: { row: number; column: number } | null = null
@@ -365,58 +353,6 @@ function onCellMouse(event: MouseEvent): void {
       )
       break
   }
-}
-
-function endDrag(event?: MouseEvent): void {
-  handlers.endDrag(event)
-}
-function resetDrag(): void {
-  handlers.resetDrag()
-}
-function selectColumn(index: number): void {
-  handlers.selectColumn(index)
-}
-function toggleSelectAll(): void {
-  handlers.toggleSelectAll()
-}
-function toggleColumn(index: number): void {
-  handlers.toggleColumn(index)
-}
-function pressRowHeader(event: MouseEvent, row: number): void {
-  handlers.pressRowHeader(event, row)
-}
-function hoverRowHeader(event: MouseEvent, row: number): void {
-  handlers.hoverRowHeader(event, row)
-}
-function endRowDrag(event?: MouseEvent): void {
-  handlers.endRowDrag(event)
-}
-function cellKeydown(event: KeyboardEvent): void {
-  handlers.cellKeydown(event)
-}
-function editInput(event: Event): void {
-  handlers.editInput(event)
-}
-function editBeforeinput(event: InputEvent): void {
-  handlers.editBeforeinput(event)
-}
-function editCopy(event: ClipboardEvent): void {
-  handlers.editCopy(event)
-}
-function editCut(event: ClipboardEvent): void {
-  handlers.editCut(event)
-}
-function editBlur(event?: FocusEvent): void {
-  handlers.editBlur(event)
-}
-function compositionStart(event: CompositionEvent): void {
-  handlers.compositionStart(event)
-}
-function compositionEnd(event: CompositionEvent): void {
-  handlers.compositionEnd(event)
-}
-function columnKeydown(event: KeyboardEvent): void {
-  handlers.columnKeydown(event)
 }
 
 // --- the machine's command channel: every DOM touch lives here ---
@@ -612,7 +548,7 @@ function onOutsidePress(event: PointerEvent): void {
   ) {
     return
   }
-  editBlur()
+  handlers.editBlur()
 }
 
 /** The focused row's values, for editors whose option set depends on
@@ -714,7 +650,7 @@ function closeCombo(): void {
  *  CONTINUES (the pick suggests, the parameters stay typable; the
  *  caret sits at the text's tail for the `(` edits). */
 function onComboPick(option: string): void {
-  replaceDraft(option)
+  handlers.replaceDraft(option)
   closeCombo()
   // The pick replaced the draft out from under the input's DOM value;
   // re-focus parks the caret at the tail (the input may hold focus
@@ -781,7 +717,7 @@ function onEditKeydown(event: KeyboardEvent): void {
     editorPanelOpen.value = false
     return
   }
-  cellKeydown(event)
+  handlers.cellKeydown(event)
 }
 
 /** A panel pick replaces the draft's date and keeps its valid time
@@ -790,7 +726,7 @@ function onEditKeydown(event: KeyboardEvent): void {
 function onPanelPick(dateText: string): void {
   const kind = dateKind.value
   if (!kind || kind === 'time') return
-  replaceDraft(applyPanelDatePick(editDraft.value, kind, dateText, new Date()))
+  handlers.replaceDraft(applyPanelDatePick(editDraft.value, kind, dateText, new Date()))
   editorPanelOpen.value = false
 }
 
@@ -800,7 +736,7 @@ function onPanelPick(dateText: string): void {
 function onPanelTimeInput(timeText: string): void {
   const merged = mergePanelTime(editDraft.value, timeText, new Date())
   if (merged === null) return
-  replaceDraft(merged)
+  handlers.replaceDraft(merged)
 }
 
 /** Enter/Tab in the time row: the cell input takes the keyboard back
@@ -813,7 +749,7 @@ function onPanelTimeDone(): void {
 /** Focus left the panel (the time row) — the same settle-or-keep
  *  rule as the cell input's own blur. */
 function onPanelTimeFocusout(event: FocusEvent): void {
-  editBlur(event)
+  handlers.editBlur(event)
 }
 
 // The panel's anchors: it opens on the draft's month when the draft
@@ -1002,7 +938,7 @@ onMounted(() => {
   })
   if (viewport.value) widthObserver.observe(viewport.value)
   requestAnimationFrame(() => forceVirtualizerSync())
-  document.addEventListener('keydown', columnKeydown)
+  document.addEventListener('keydown', handlers.columnKeydown)
   document.addEventListener('mouseup', endDrags)
   document.addEventListener('pointerdown', onOutsidePress, true)
 })
@@ -1025,19 +961,19 @@ onActivated(() => {
       el.scrollTop = top
     })
   })
-  document.addEventListener('keydown', columnKeydown)
+  document.addEventListener('keydown', handlers.columnKeydown)
   document.addEventListener('mouseup', endDrags)
   document.addEventListener('pointerdown', onOutsidePress, true)
 })
 onDeactivated(() => {
-  document.removeEventListener('keydown', columnKeydown)
+  document.removeEventListener('keydown', handlers.columnKeydown)
   document.removeEventListener('mouseup', endDrags)
   document.removeEventListener('pointerdown', onOutsidePress, true)
   // Settle the edit session before the freeze: a parked focused input
   // would consume the next press after reactivation (it reads as
   // native caret territory). The draft commits; nothing survives focus.
-  clearFocus()
-  resetDrag()
+  handlers.clearFocus()
+  handlers.resetDrag()
   endResize()
   hoveredRow.value = -1 // the pointer is elsewhere; the stripe must not persist
 })
@@ -1046,8 +982,8 @@ onDeactivated(() => {
  *  be armed at a time, both end on the document-level release. */
 const endDrags = () => {
   if (dragStarted.value) pressedCell = null
-  endDrag()
-  endRowDrag()
+  handlers.endDrag()
+  handlers.endRowDrag()
 }
 
 /** Manual width overrides per column name, set by header-edge drags
@@ -1098,10 +1034,9 @@ const shownColumns = computed(() => {
 
 const columnWidths = computed(() => shownColumns.value.map(({ column }) => effectiveWidth(column)))
 const offsets = computed(() => columnOffsets(columnWidths.value))
-const totalWidth = computed(() => offsets.value[offsets.value.length - 1] ?? 0)
 /** The content's scroll width: the columns alone — the gutter (the
  *  drag handle's home) lives outside the scroller. */
-const contentWidth = computed(() => totalWidth.value)
+const totalWidth = computed(() => offsets.value[offsets.value.length - 1] ?? 0)
 
 // --- frozen pane: the pinned columns stay at the left edge while the
 // rest scroll. Sticky positioning does the pinning on the compositor —
@@ -1204,7 +1139,7 @@ let widthObserver: ResizeObserver | undefined
 
 onBeforeUnmount(() => {
   widthObserver?.disconnect()
-  document.removeEventListener('keydown', columnKeydown)
+  document.removeEventListener('keydown', handlers.columnKeydown)
   document.removeEventListener('mouseup', endDrags)
   document.removeEventListener('pointerdown', onOutsidePress, true)
 })
@@ -1698,7 +1633,7 @@ function breatheRow(row: number): void {
 // grids): the gutter renders by slot, elements never move, so a reorder
 // FLIPs slots — each affected slot animates from the offset its new
 // content occupied. Fixed row heights keep the offsets arithmetic; only
-// the residual (a still-running flight's transform) is read off the
+// a still-running animation's leftover transform is read off the
 // DOM. ---
 const ROW_SLIDE_MS = 150
 
@@ -1707,33 +1642,35 @@ function gutterRowEl(index: number): HTMLElement | null {
   return el instanceof HTMLElement ? el : null
 }
 
-/** One flight. The flying element stays above its siblings for the
- *  duration: a transformed element opens a stacking context, and
- *  without the lift it would slip under the siblings it crosses. */
+/** The animated element stays above its siblings while its transform
+ *  runs: a transformed element opens a stacking context, and without
+ *  the raised z-index it would slip under the siblings it crosses. */
 function slideElement(target: HTMLElement | null, from: number): void {
   if (!target || from === 0) return
   target.style.zIndex = '20'
-  const flight = target.animate(
+  const slide = target.animate(
     [{ transform: `translateY(${from}px)` }, { transform: 'translateY(0)' }],
     { duration: ROW_SLIDE_MS, easing: 'ease' },
   )
-  // A cancelled flight must not clear the lift a newer flight on the
-  // same element just took — only the last one standing lowers it.
+  // A cancelled animation must not lower the z-index a newer animation
+  // on the same element just raised — the last animation to finish
+  // clears it.
   const land = (): void => {
     if (target.getAnimations().length === 0) target.style.zIndex = ''
   }
-  flight.onfinish = land
-  flight.oncancel = land
+  slide.onfinish = land
+  slide.oncancel = land
 }
 
 /** An in-place reorder's slide. The host captures its row order before
  *  the move verb, mutates, then hands the per-slot displacement
  *  (new index → old index, from rowMotion.slotMoves) here — same tick
  *  as the mutation, before the re-render: the gutter button at the old
- *  slot still shows its previous content, and that mid-flight
- *  transform belongs to the row now leaving it, so it is sampled as
- *  the incoming row's residual. The bitmap body repaints in place;
- *  the slide belongs to the gutter buttons and the open editor. */
+ *  slot still shows its previous content, and the transform its
+ *  still-running animation carries belongs to the row now leaving it,
+ *  so it is sampled as the incoming row's starting offset. The bitmap
+ *  body repaints in place; the slide belongs to the gutter buttons and
+ *  the open editor. */
 function slideRows(moves: Map<number, number>): void {
   if (moves.size === 0) return
   const el = viewport.value
@@ -1762,7 +1699,7 @@ function slideRows(moves: Map<number, number>): void {
  *  placeholder classes under incoming text. Every other cell falls
  *  back to its own value. */
 function previewText(row: number, index: number, value: unknown): unknown {
-  const draft = pendingFillText(row, index)
+  const draft = view.pendingFillText(row, index)
   return draft === null ? value : draft
 }
 
@@ -1816,8 +1753,8 @@ function onGutterWheel(event: WheelEvent): void {
  *  the gesture, not a pick). */
 function headerClick(event: MouseEvent, index: number): void {
   if (headerConsumed) return
-  if (event.ctrlKey || event.metaKey) toggleColumn(index)
-  else selectColumn(index)
+  if (event.ctrlKey || event.metaKey) handlers.toggleColumn(index)
+  else handlers.selectColumn(index)
 }
 
 /** A slot the eye can see: the pane's own columns, plus scrolled
@@ -2004,9 +1941,9 @@ const splitGutterRuns = computed(() =>
 )
 
 /** The box follows its target every frame instead of via a CSS
- *  transition. A transition retarget mid-flight restarts its curve —
- *  sprint out of the old target, settle into the new one — so chained
- *  cell crossings pulse, which reads as dropped frames. Per-frame
+ *  transition. Retargeting a running transition restarts its curve
+ *  from zero velocity toward the new target, so chained cell crossings
+ *  pulse, which reads as dropped frames. Per-frame
  *  exponential decay keeps velocity continuous and lag bounded.
  *
  *  Snappy vs animated share one millisecond budget on a single time
@@ -2218,7 +2155,7 @@ defineExpose({
   /** Abort the open edit without committing — for hosts that replace
    *  the focused cell's content programmatically (the staged paste);
    *  an active draft would otherwise clobber the new value on blur. */
-  cancelEdit,
+  cancelEdit: handlers.cancelEdit,
   /** The first picked column, read-only — the paste anchor's
    *  fallback. */
   selectedColumn: computed(() => selectedColumn.value),
@@ -2299,7 +2236,7 @@ defineExpose({
         ref="header"
         class="relative flex font-mono text-xs text-foreground"
         :class="headerDragged !== null ? 'select-none' : ''"
-        :style="{ width: contentWidth + 'px', height: headerHeight }"
+        :style="{ width: totalWidth + 'px', height: headerHeight }"
       >
         <!-- double-click fits a column to its content — the whole
              header is the target (the 1.5px resize handle was a needle
@@ -2438,8 +2375,8 @@ defineExpose({
                 height: ROW_HEIGHT + 'px',
                 lineHeight: ROW_HEIGHT + 'px',
               }"
-              @mousedown="pressRowHeader($event, virtualRow.index)"
-              @mouseover="hoverRowHeader($event, virtualRow.index)"
+              @mousedown="handlers.pressRowHeader($event, virtualRow.index)"
+              @mouseover="handlers.hoverRowHeader($event, virtualRow.index)"
             >
               <!-- numbers only when asked for: the gutter's real job is
                    the whole-row handle; the count is an option. New rows
@@ -2490,7 +2427,7 @@ defineExpose({
       </div>
       <div
         v-else
-        :style="{ height: virtualizer.getTotalSize() + (bottomPad ?? 0) + 'px', width: contentWidth + 'px', position: 'relative' }"
+        :style="{ height: virtualizer.getTotalSize() + (bottomPad ?? 0) + 'px', width: totalWidth + 'px', position: 'relative' }"
       >
         <!-- The canvas bitmap is the content's first child: the overlay
              layers below it (controls, selection boxes, the editor)
@@ -2500,7 +2437,7 @@ defineExpose({
           :rows="rows"
           :grid-cells="gridCells"
           :virtual-rows="virtualRows"
-          :content-width="contentWidth"
+          :content-width="totalWidth"
           :focused-cell="focusedCell"
           :editing="editing"
           :bitmap-draft="bitmapDraft"
@@ -2620,16 +2557,16 @@ defineExpose({
                   : 'pr-2',
               ]"
               spellcheck="false"
-              @beforeinput="editBeforeinput"
-              @copy="editCopy"
-              @cut="editCut"
-              @input="editInput"
+              @beforeinput="handlers.editBeforeinput"
+              @copy="handlers.editCopy"
+              @cut="handlers.editCut"
+              @input="handlers.editInput"
               @keydown="onEditKeydown"
               @mousedown="onEditMousedown"
-              @blur="editBlur"
+              @blur="handlers.editBlur"
               @dblclick="handlers.doubleClickCell()"
-              @compositionstart="compositionStart"
-              @compositionend="compositionEnd"
+              @compositionstart="handlers.compositionStart"
+              @compositionend="handlers.compositionEnd"
             />
             <!-- the calendar entry: toggles the month panel below; the
                  press never takes focus — the edit session owns it.
@@ -2749,7 +2686,7 @@ defineExpose({
     <DropdownMenuPortal>
       <DropdownMenuContent as-child align="start">
         <div :class="MENU_CARD_CLASS">
-          <DropdownMenuItem as-child @select.prevent="toggleSelectAll">
+          <DropdownMenuItem as-child @select.prevent="handlers.toggleSelectAll()">
             <UiPopoverItem>
               <Grid2x2 class="size-2.5 shrink-0 text-muted-foreground" />
               <!-- both labels stacked, one invisible: the slot holds the wider

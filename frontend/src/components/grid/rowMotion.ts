@@ -63,7 +63,7 @@ export function slideFromOffset(
 }
 
 /** The translateY of a computed transform string ('none' → 0). WAAPI
- *  flights report as matrix(...); only the f member matters here. */
+ *  animations report as matrix(...); only the f member matters here. */
 export function parseTransformY(transform: string): number {
   if (transform === 'none' || transform === '') return 0
   const match = transform.match(/matrix\(([^)]+)\)/)

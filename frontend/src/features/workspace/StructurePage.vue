@@ -539,8 +539,8 @@ let endGripDrag: (() => void) | null = null
  *  are captured, the verb mutates, and the grid slides the displaced
  *  rows' gutter buttons — and the open editor — from the position each
  *  just left (rowMotion.slotMoves handed to the grid in the same tick
- *  as the mutation — that tick is where the mid-flight residuals are
- *  sampled). */
+ *  as the mutation — that tick is where a still-running animation's
+ *  transform is sampled). */
 function withSlotSlide(verb: () => void): void {
   const before = edit.draft.value.map((row) => row.id)
   verb()

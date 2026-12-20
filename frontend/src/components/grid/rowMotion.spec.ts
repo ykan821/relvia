@@ -77,7 +77,7 @@ describe('slideFromOffset', () => {
     expect(slideFromOffset(2, 4, 0, 28)).toBe(-56)
   })
 
-  it('carries a mid-flight residual so swap chains stay continuous', () => {
+  it('adds the leftover offset of a running animation so swap chains stay continuous', () => {
     // the row had covered 10px of a 28px step when the next swap begins
     expect(slideFromOffset(4, 3, 10, 28)).toBe(38)
   })

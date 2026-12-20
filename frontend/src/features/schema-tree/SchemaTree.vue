@@ -239,6 +239,18 @@ watch(
 const columnsByTable = ref<Record<string, ColumnMeta[]>>({})
 const foreignKeysByTable = ref<Record<string, FK[]>>({})
 
+/** Drop the connection's per-table caches — the columns and foreign
+ *  keys entries whose key carries its id prefix. */
+function dropConnectionCaches(connectionId: string): void {
+  const prefix = `${connectionId}:`
+  for (const key of Object.keys(columnsByTable.value)) {
+    if (key.startsWith(prefix)) delete columnsByTable.value[key]
+  }
+  for (const key of Object.keys(foreignKeysByTable.value)) {
+    if (key.startsWith(prefix)) delete foreignKeysByTable.value[key]
+  }
+}
+
 /** Row-sized feedback around the child fetches: an in-flight fetch
  *  spins the row's icon slot. A failed fetch announces through the
  *  toast and the branch closes again — the failure is transient and
@@ -1564,19 +1576,38 @@ function anchorCollapsedBranch(level: TreeLevel, key: string): void {
   )
 }
 
-async function toggleConnection(connection: ConnConfig): Promise<void> {
-  // Under a query the render is pinned by the filter — structure
-  // gestures would write expansion the render cannot show. They
-  // resume on clear.
+/** The toggle skeleton every branch level shares. A structure gesture
+ *  stays pinned under a query — the filtered render cannot show the
+ *  change, and the gestures resume once the query clears. Collapse
+ *  anchors the row under the pointer and drops the key: purely visual,
+ *  the fetched lists stay cached. Expand marks the key, then the
+ *  level's loader runs; a false return closes the branch again
+ *  (close-on-empty and close-on-failure — re-expanding is the retry). */
+async function toggleBranch(
+  level: TreeLevel,
+  key: string,
+  expanded: Set<string>,
+  load: () => Promise<boolean>,
+): Promise<void> {
   if (queryActive.value) return
-  const expanded = expandedConnections.value
-  if (expanded.has(connection.id)) {
-    anchorCollapsedBranch('connection', connection.id)
-    expanded.delete(connection.id) // collapse is purely visual — the lists stay cached
+  if (expanded.has(key)) {
+    anchorCollapsedBranch(level, key)
+    expanded.delete(key)
     return
   }
-  expanded.add(connection.id)
-  await ensureOpened(connection.id)
+  expanded.add(key)
+  if (!(await load())) expanded.delete(key)
+}
+
+/** The connection row's toggle. The row carries its config (the flat
+ *  render rebuilds with the list), so there is nothing to look up. */
+async function toggleConnection(connection: ConnConfig): Promise<void> {
+  // Opening is the fetch gesture; a failed open keeps the branch — the
+  // row's inline error tone carries the failure.
+  await toggleBranch('connection', connection.id, expandedConnections.value, async () => {
+    await ensureOpened(connection.id)
+    return true
+  })
 }
 
 /** A row whose child list is in hand and empty reads as a leaf: no
@@ -1593,40 +1624,29 @@ function tableHasChildren(connectionId: string, schemaName: string, tableName: s
 }
 
 async function toggleSchema(connectionId: string, schemaName: string): Promise<void> {
-  // Pinned under a query, like every structure gesture.
-  if (queryActive.value) return
-  const key = schemaKey(connectionId, schemaName)
-  const expanded = expandedSchemas.value
-  if (expanded.has(key)) {
-    anchorCollapsedBranch('schema', key)
-    expanded.delete(key)
-    return
-  }
-  expanded.add(key)
   // The name list usually filled this already; the per-schema fetch
   // only runs when it did not (still in flight, or it failed). A fetch
   // that comes back empty — or fails — closes the branch again: the
-  // row reads as a leaf (empty) or shows its red icon (failed), and
-  // re-expanding is the retry.
-  if (!(await ensureTables(connectionId, schemaName)) || catalog.tablesBySchema[key].length === 0) {
-    expanded.delete(key)
-  }
+  // row reads as a leaf (empty) or shows its red icon (failed).
+  const key = schemaKey(connectionId, schemaName)
+  await toggleBranch('schema', key, expandedSchemas.value, async () => {
+    if (!(await ensureTables(connectionId, schemaName))) return false
+    return catalog.tablesBySchema[key].length > 0
+  })
 }
 
-/** The view group's toggle — pure state, no fetch behind it: the
+/** The view group's toggle — pure state, no loader behind it: the
  *  header only renders once the name list is loaded, so the members
  *  are already local. An empty group (zero views) is a leaf and does
- *  not expand. Pinned under a query, like every structure gesture. */
-function toggleViewGroup(connectionId: string, schemaName: string): void {
-  if (queryActive.value) return
+ *  not expand. */
+async function toggleViewGroup(connectionId: string, schemaName: string): Promise<void> {
   if (!viewGroupHasMembers(connectionId, schemaName)) return
-  const key = viewGroupKey(connectionId, schemaName)
-  if (expandedViewGroups.value.has(key)) {
-    anchorCollapsedBranch('group', key)
-    expandedViewGroups.value.delete(key)
-  } else {
-    expandedViewGroups.value.add(key)
-  }
+  await toggleBranch(
+    'group',
+    viewGroupKey(connectionId, schemaName),
+    expandedViewGroups.value,
+    async () => true,
+  )
 }
 
 async function toggleTable(
@@ -1634,24 +1654,25 @@ async function toggleTable(
   schemaName: string,
   tableName: string,
 ): Promise<void> {
-  // Pinned under a query, like every structure gesture.
-  if (queryActive.value) return
+  // Same close-on-empty / close-on-failure rule as the schema level.
   const key = tableKey(connectionId, schemaName, tableName)
-  const expanded = expandedTables.value
-  if (expanded.has(key)) {
-    anchorCollapsedBranch('table', key)
-    expanded.delete(key)
-    return
-  }
-  expanded.add(key)
-  // Same close-on-empty / close-on-failure rule as the schema level:
-  // re-expanding is the retry.
-  if (
-    !(await ensureColumns(connectionId, schemaName, tableName)) ||
-    columnsByTable.value[key].length === 0
-  ) {
-    expanded.delete(key)
-  }
+  await toggleBranch('table', key, expandedTables.value, async () => {
+    if (!(await ensureColumns(connectionId, schemaName, tableName))) return false
+    return columnsByTable.value[key].length > 0
+  })
+}
+
+/** The reveal path down to a schema row: an active query clears first
+ *  (the reveal is not a search clear, so no search-time reveal is
+ *  owed), the connection opens if needed, and both levels mark
+ *  expanded. False when the connection is unknown. */
+async function revealToSchema(connectionId: string, schemaName: string): Promise<boolean> {
+  pickedDuringSearch = false
+  query.value = ''
+  expandedConnections.value.add(connectionId)
+  if (!(await ensureOpened(connectionId))) return false
+  expandedSchemas.value.add(schemaKey(connectionId, schemaName))
+  return true
 }
 
 /** Reveal a table in the tree: open its connection if needed (one
@@ -1659,13 +1680,7 @@ async function toggleTable(
  *  row into view. Reveal implies seeing it — an active type-to-search
  *  filter clears first, or the row may be out of the render. */
 async function revealTable(connectionId: string, schemaName: string, tableName: string): Promise<void> {
-  // The tab reveal clears the query for its own purpose — it is not a
-  // search clear, so no search-time reveal is owed.
-  pickedDuringSearch = false
-  query.value = ''
-  expandedConnections.value.add(connectionId)
-  if (!(await ensureOpened(connectionId))) return
-  expandedSchemas.value.add(schemaKey(connectionId, schemaName))
+  if (!(await revealToSchema(connectionId, schemaName))) return
   if (!(await ensureTables(connectionId, schemaName))) return
   // A view hides inside its collapsed group — the reveal opens the
   // group too, or the row would not render at all.
@@ -1680,11 +1695,7 @@ async function revealTable(connectionId: string, schemaName: string, tableName: 
 /** Reveal a schema (a query tab carries no table): open its connection
  *  if needed, expand down to the schema level and scroll it into view. */
 async function revealSchema(connectionId: string, schemaName: string): Promise<void> {
-  pickedDuringSearch = false
-  query.value = ''
-  expandedConnections.value.add(connectionId)
-  if (!(await ensureOpened(connectionId))) return
-  expandedSchemas.value.add(schemaKey(connectionId, schemaName))
+  if (!(await revealToSchema(connectionId, schemaName))) return
   await nextTick()
   revealRow('schema', schemaKey(connectionId, schemaName), 'center')
 }
@@ -1875,13 +1886,7 @@ async function refreshConnectionFromMenu(): Promise<void> {
   const connection = connectionOfMenu()
   closeConnectionMenu()
   if (!connection) return
-  const prefix = `${connection.id}:`
-  for (const key of Object.keys(columnsByTable.value)) {
-    if (key.startsWith(prefix)) delete columnsByTable.value[key]
-  }
-  for (const key of Object.keys(foreignKeysByTable.value)) {
-    if (key.startsWith(prefix)) delete foreignKeysByTable.value[key]
-  }
+  dropConnectionCaches(connection.id)
   invalidateConnectionMetadata(connection.id)
   await openConnection(connection)
 }
@@ -1943,12 +1948,7 @@ function dropConnectionState(connectionId: string): void {
   delete connectionStates.value[connectionId]
   delete connectionTests.value[connectionId]
   catalog.dropConnection(connectionId)
-  for (const key of Object.keys(columnsByTable.value)) {
-    if (key.startsWith(prefix)) delete columnsByTable.value[key]
-  }
-  for (const key of Object.keys(foreignKeysByTable.value)) {
-    if (key.startsWith(prefix)) delete foreignKeysByTable.value[key]
-  }
+  dropConnectionCaches(connectionId)
   expandedConnections.value.delete(connectionId)
   for (const key of [...expandedSchemas.value]) {
     if (key.startsWith(prefix)) expandedSchemas.value.delete(key)

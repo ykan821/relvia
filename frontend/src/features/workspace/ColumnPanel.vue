@@ -131,7 +131,7 @@ const { draggingName, insertBeforeIndex, placeholderHeight, onRowPointerDown } =
 // the spliced layout equals the placeholder's, so no sibling moves.
 // The parent applies the reorder synchronously, so this flag marks
 // the emit's own prop change when the watcher reads it in the same
-// flush; nextTick retires it if no change followed the emit.
+// flush; nextTick clears it if no change followed the emit.
 const ownDrop = ref(false)
 
 // Frozen rows carry no drag: the freeze is pane membership — the
