@@ -23,6 +23,7 @@ export function overlayRowTop(el: HTMLElement): number {
 export function glideRows<T extends { id: number }>(
   rows: T[],
   rowEls: Map<number, HTMLElement>,
+  topsBefore: Map<number, number>,
 ): void {
   void nextTick(() => {
     for (const row of rows) {
@@ -40,15 +41,19 @@ export function glideRows<T extends { id: number }>(
   })
 }
 
-/** The spliced-from tops, captured before a reorder mutates the array. */
-const topsBefore = new Map<number, number>()
-
-export function captureRowTops<T extends { id: number }>(rows: T[], rowEls: Map<number, HTMLElement>): void {
-  topsBefore.clear()
+/** The spliced-from tops, captured before a reorder mutates the array —
+ *  the capture returns them and the glide consumes them, so every
+ *  popover holds its own and none can read another's. */
+export function captureRowTops<T extends { id: number }>(
+  rows: T[],
+  rowEls: Map<number, HTMLElement>,
+): Map<number, number> {
+  const topsBefore = new Map<number, number>()
   for (const row of rows) {
     const el = rowEls.get(row.id)
     if (el !== undefined) topsBefore.set(row.id, overlayRowTop(el))
   }
+  return topsBefore
 }
 
 /** The handle's drop index: the pointer's travel in row steps from the
@@ -83,10 +88,10 @@ export function rowReorderPointerDown(
     const index = rows.findIndex((row) => row.id === id)
     const target = reorderTargetSlot(startY, moveEvent.clientY, startIndex, rows.length)
     if (target !== index) {
-      captureRowTops(rows, rowEls)
+      const tops = captureRowTops(rows, rowEls)
       const [moved] = rows.splice(index, 1)
       rows.splice(target, 0, moved)
-      glideRows(rows, rowEls)
+      glideRows(rows, rowEls, tops)
     }
   }
   const up = (): void => {

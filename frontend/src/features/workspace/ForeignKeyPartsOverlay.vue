@@ -149,9 +149,9 @@ function addRow(): void {
 }
 
 function removeRow(id: number): void {
-  captureRowTops(rows.value, rowEls)
+  const topsBefore = captureRowTops(rows.value, rowEls)
   rows.value = rows.value.filter((row) => row.id !== id)
-  glideRows(rows.value, rowEls)
+  glideRows(rows.value, rowEls, topsBefore)
 }
 </script>
 
