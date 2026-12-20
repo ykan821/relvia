@@ -152,10 +152,10 @@ export function useReorderDrag(io: ReorderDragIO): {
     const dragId = draggingId.value
     if (!dragId) return
     // The drag's first slot is the grab: the placeholder replaces the
-    // lifted item exactly, so no sibling moved — and the lift's
-    // transient (the tucked neighbors before the placeholder renders)
-    // never reached the screen; replaying it as a flip would displace
-    // the neighbors at the grab.
+    // lifted item exactly, so no sibling moved — and the neighbors'
+    // shift into the lifted item's place (which renders before the
+    // placeholder does) never reached the screen; replaying it as a
+    // flip would displace the neighbors at the grab.
     if (skipFirstFlip) {
       skipFirstFlip = false
       return
@@ -163,9 +163,11 @@ export function useReorderDrag(io: ReorderDragIO): {
     const items = itemElements()
     const key = toCamel(io.itemAttribute)
     // A null slot parks past the end — the slot the tail item would
-    // hold, so the range math reads it as items.length.
-    const lo = Math.min(from ?? items.length, to ?? items.length)
-    const hi = Math.max(from ?? items.length, to ?? items.length)
+    // hold, so the range math reads it as items.length. The previous
+    // slot can sit past the live list when the item count shrinks
+    // mid-drag; clamping both ends keeps the loops in bounds.
+    const lo = Math.max(0, Math.min(from ?? items.length, to ?? items.length))
+    const hi = Math.min(Math.max(from ?? items.length, to ?? items.length), items.length)
     // The dragged item is fixed and shifts nothing; any other item in
     // the range stands in for measuring the step.
     let measure = -1
@@ -315,9 +317,9 @@ export function useReorderDrag(io: ReorderDragIO): {
       document.body.style.cursor = 'grabbing'
       // The drag's first slot reads the intact layout and precedes the
       // lift: lifting first takes the item out of the flow, and the
-      // neighbors tuck over the vacancy before the placeholder
-      // renders — a slot read against the tucked layout lands a place
-      // off, displacing the neighbors the moment the drag starts.
+      // neighbors shift into its place before the placeholder
+      // renders — a slot read against that shifted layout lands a
+      // place off, displacing the neighbors the moment the drag starts.
       // This event stops before the common recompute below; the next
       // one reads the placeholder's layout, the settled geometry.
       measureGhost(el)
