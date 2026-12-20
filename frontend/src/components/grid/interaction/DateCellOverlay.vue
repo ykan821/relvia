@@ -186,6 +186,7 @@ function revertRow(): void {
                 :day="date"
                 :month="viewMonth as any"
                 class="flex h-6 w-6 cursor-pointer items-center justify-center rounded font-mono text-3xs text-foreground outline-none hover:bg-foreground/5 data-[selected]:bg-accent data-[today]:font-semibold data-[disabled]:cursor-default data-[disabled]:invisible data-[disabled]:pointer-events-none"
+                :data-today="date.toString() === today ? '' : undefined"
               >
                 {{ date.day }}
               </CalendarCellTrigger>
