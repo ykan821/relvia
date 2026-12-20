@@ -43,10 +43,10 @@ function onUpdate(value: number | number[] | undefined): void {
     @update:model-value="onUpdate"
   >
     <SliderTrack class="relative h-1 w-full grow overflow-hidden rounded-full bg-muted">
-      <SliderRange class="absolute h-full bg-primary" />
+      <SliderRange class="absolute h-full bg-(--primary-fill)" />
     </SliderTrack>
     <SliderThumb
-      class="block size-3 rounded-full bg-primary shadow-1 outline-none transition-transform duration-100 ease-back-out active:scale-125 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+      class="block size-3 rounded-full bg-(--primary-fill) shadow-1 outline-none transition-transform duration-100 ease-back-out active:scale-125 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
     />
   </SliderRoot>
 </template>

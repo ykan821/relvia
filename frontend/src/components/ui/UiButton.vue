@@ -31,7 +31,7 @@ withDefaults(
     :class="{
       'px-3': size === 'md',
       'px-2': size === 'sm',
-      'border-transparent bg-primary/85 text-primary-foreground hover:bg-primary active:brightness-90':
+      'border-transparent bg-(--primary-fill)/85 text-primary-foreground hover:bg-(--primary-fill) active:brightness-90':
         variant === 'primary',
       'border-border bg-card text-foreground hover:bg-foreground/5 active:bg-foreground/10':
         variant === 'default',

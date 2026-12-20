@@ -206,7 +206,7 @@ function togglePin(): void {
         <!-- Quick-edit: multi-relation chip opens the per-relation popover -->
         <button
           v-else-if="row.relations.length > 1"
-          class="ml-auto shrink-0 cursor-pointer rounded border border-primary/40 px-1 text-4xs font-semibold leading-4 text-primary opacity-0 hover:bg-primary hover:text-primary-foreground group-hover:opacity-100"
+          class="ml-auto shrink-0 cursor-pointer rounded border border-primary/40 px-1 text-4xs font-semibold leading-4 text-primary opacity-0 hover:bg-(--primary-fill) hover:text-primary-foreground group-hover:opacity-100"
           :title="row.relations.map((rel) => `${rel.otherLabel}.${rel.otherTable}.${rel.otherColumn}`).join('\n')"
           @click.stop="openPopover(row.name, $event)"
         >

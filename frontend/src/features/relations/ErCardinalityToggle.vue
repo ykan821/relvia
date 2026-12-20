@@ -7,7 +7,7 @@ defineProps<{ value: '1' | 'N' }>()
 const emit = defineEmits<{ select: [card: '1' | 'N'] }>()
 
 const CARDS = ['1', 'N'] as const
-const CARD_ON = 'border-primary bg-primary text-primary-foreground'
+const CARD_ON = 'border-(--primary-fill) bg-(--primary-fill) text-primary-foreground'
 const CARD_OFF = 'border-primary/40 bg-card text-primary hover:bg-primary hover:text-primary-foreground'
 </script>
 

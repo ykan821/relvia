@@ -1703,10 +1703,10 @@ function previewText(row: number, index: number, value: unknown): unknown {
   return draft === null ? value : draft
 }
 
-/** The frozen header cell's backdrop: the header tint (bg-muted/75)
- *  pre-composited over the card, one opaque value instead of a
- *  translucent class over scrolled cells sliding underneath. */
-const FROZEN_HEADER_BG = 'color-mix(in oklab, var(--muted) 75%, var(--card))'
+/** The frozen header cell's backdrop: the raised header tier (--head)
+ *  by name — one opaque value instead of a translucent class over
+ *  scrolled cells sliding underneath. */
+const FROZEN_HEADER_BG = 'var(--head)'
 
 /** The row-number gutter: the whole-row selection's entry — a press
  *  materializes the row as a cell rectangle inside the existing
@@ -2218,7 +2218,7 @@ defineExpose({
          editor cell follows. -->
     <div class="flex">
       <div
-        class="flex shrink-0 items-center justify-center border-b border-r border-border bg-muted/75"
+        class="flex shrink-0 items-center justify-center border-b border-r border-border bg-(--head)"
         :style="{ width: gutterWidth + 'px' }"
       >
         <DropdownMenuTrigger v-if="cornerMenu !== false" as-child>
@@ -2233,11 +2233,11 @@ defineExpose({
       </div>
       <div
         ref="headerScroll"
-        class="min-w-0 flex-1 overflow-hidden border-b border-border bg-muted/75"
+        class="min-w-0 flex-1 overflow-hidden border-b border-border bg-(--head)"
       >
       <div
         ref="header"
-        class="relative flex font-mono text-xs text-foreground"
+        class="relative flex text-tree text-foreground"
         :class="headerDragged !== null ? 'select-none' : ''"
         :style="{ width: totalWidth + 'px', height: headerHeight }"
       >
@@ -2248,7 +2248,7 @@ defineExpose({
         <div
           v-for="view in gridCells"
           :key="view.column.name"
-          class="flex cursor-pointer flex-col px-2 font-semibold transition-colors"
+          class="flex cursor-pointer flex-col border-r border-(--seam) px-2 font-semibold transition-colors last:border-r-0"
           :class="[
             view.pinned ? 'sticky z-10 shrink-0' : 'absolute top-0',
             headerDecorations(view.index).includes('selected') ? 'text-primary' : '',
@@ -2298,18 +2298,18 @@ defineExpose({
               class="ml-0.5 inline size-2.5 text-muted-foreground"
             />
           </div>
-          <!-- extra lines in quiet small text: the type (data
-               terms, mono) and the comment (human language, sans —
-               the mono stack has no CJK glyphs to fall back on) -->
+          <!-- extra lines in quiet small text: the type and the
+               comment, both in the interface font like the field
+               names above -->
           <div
             v-if="showHeaderTypes"
-            class="h-4 truncate font-normal text-3xs leading-4 text-muted-foreground"
+            class="h-4 truncate font-normal text-type leading-4 text-muted-foreground"
           >
             {{ view.column.type }}
           </div>
           <div
             v-if="showHeaderComments"
-            class="h-4 truncate font-sans text-3xs font-normal leading-4 text-muted-foreground"
+            class="h-4 truncate text-type font-normal leading-4 text-muted-foreground"
           >
             {{ columnComments?.[view.column.name] ?? '' }}
           </div>

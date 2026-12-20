@@ -305,7 +305,10 @@ const treeScroll = ref<HTMLElement | null>(null)
  *  so a selected or active row must not also carry it — otherwise its
  *  highlight only surfaces once the pointer leaves. */
 function tableRowClass(key: string): string {
-  if (key === activeTableKey.value) return 'bg-accent font-medium text-foreground'
+  // The current table reads as a selection indicator (design.md 主色:
+  // primary serves selection) — a primary wash plus the primary text
+  // tier, not a gray band.
+  if (key === activeTableKey.value) return 'bg-(--sky) font-medium text-(--label-accent)'
   if (isSelectedNode('table', key)) return 'bg-accent/80'
   return 'hover:bg-foreground/5'
 }
@@ -334,11 +337,12 @@ function connectionTitle(connection: ConnConfig): string {
   return error ? `${base} · ${error}` : base
 }
 
-/** A schema with its table list in hand reads green; without one
- *  (list still in flight, or its fetch failed) it stays dim. */
+/** A schema with its table list in hand reads the db tone (the gold
+ *  object color); without one (list still in flight, or its fetch
+ *  failed) it stays dim. */
 function schemaIconTone(connectionId: string, schemaName: string): string {
   return catalog.tablesBySchema[schemaKey(connectionId, schemaName)]
-    ? 'text-success'
+    ? 'text-(--icon-db)'
     : 'text-muted-foreground/60'
 }
 
@@ -2217,7 +2221,7 @@ function openExportFromMenu(): void {
     <div
       ref="treeScroll"
       role="tree"
-      class="relative isolate flex-1 overflow-auto text-2xs outline-none"
+      class="relative isolate flex-1 overflow-auto text-tree outline-none"
       tabindex="0"
       :aria-activedescendant="activeRowId"
       @compositionstart="onCompositionStart"
@@ -2395,7 +2399,7 @@ function openExportFromMenu(): void {
               <!-- known-empty keeps the slot for the shared row grid:
                    no glyph reads as "nothing below" -->
               <span v-else class="size-4 shrink-0"></span>
-              <Eye class="size-4 shrink-0 text-info" />
+              <Eye class="size-4 shrink-0 text-(--icon-view)" />
               <span class="truncate font-medium">{{ t('schemaTree.views') }}</span>
             </div>
 
@@ -2437,9 +2441,10 @@ function openExportFromMenu(): void {
               />
               <!-- the icon shape says the object: table vs. view — the
                    framed eye (ScanEye) marks the member, the plain one
-                   (Eye, on the group header) the category -->
-              <ScanEye v-else-if="row.meta.kind === 'view'" class="size-4 shrink-0 text-info" />
-              <TableIcon v-else class="size-4 shrink-0 text-primary" />
+                   (Eye, on the group header) the category. Color is the
+                   object type's own tone. -->
+              <ScanEye v-else-if="row.meta.kind === 'view'" class="size-4 shrink-0 text-(--icon-view)" />
+              <TableIcon v-else class="size-4 shrink-0 text-(--icon-table)" />
               <span class="truncate">
                 <span
                   v-for="(part, pi) in nameParts(row.table, highlightPattern)"

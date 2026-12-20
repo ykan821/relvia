@@ -36,7 +36,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
     <!-- the painted box: UA chrome is theme-deaf and outside the
          token system (the UiSelect precedent) -->
     <span
-      class="grid size-3 shrink-0 place-items-center rounded border border-border bg-card group-focus-visible:ring-1 group-focus-visible:ring-ring group-data-[state=checked]:border-primary group-data-[state=checked]:bg-primary"
+      class="grid size-3 shrink-0 place-items-center rounded border border-border bg-card group-focus-visible:ring-1 group-focus-visible:ring-ring group-data-[state=checked]:border-(--primary-fill) group-data-[state=checked]:bg-(--primary-fill)"
     >
       <CheckboxIndicator>
         <Check class="size-2.5 text-primary-foreground" />

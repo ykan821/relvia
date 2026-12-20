@@ -841,7 +841,7 @@ onBeforeUnmount(() => {
     <div class="text-foreground" data-pal="foreground"></div>
     <div class="text-muted-foreground/60 italic" data-pal="nullForeground"></div>
     <div class="border-b border-(--grid-line)" data-pal="rowLine"></div>
-    <div class="border-l border-border/25" data-pal="columnLine"></div>
+    <div class="border-l border-border/70" data-pal="columnLine"></div>
     <span class="font-mono text-data" data-pal="font">0</span>
     <div class="bg-error/12" data-pal="deleted"></div>
     <div class="bg-muted/50" data-pal="moved"></div>

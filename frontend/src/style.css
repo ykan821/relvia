@@ -14,34 +14,59 @@
    per theme so palettes can retune them. */
 :root {
   /* Light neutral shell shared by outer chrome and side panels,
-     kept airy so pure-white content panes stay the clear focus. */
-  --background-base: #f7f8f9;
+     kept airy so pure-white content panes stay the clear focus.
+     The neutral-gray ladder (no cool cast) keeps the frame quiet
+     next to the pure-white paper. */
+  --background-base: #f4f4f4;
   --background: var(--background-base);
   /* The board tier: the ER canvas's workbench, one step deeper than
      the frame — card-white nodes read as objects sitting on it, not
      floating in chrome. Derived from the background base, so theme
      packs and the tone dial carry it along for free. */
   --board: oklch(from var(--background) calc(l - 0.03) c h);
-  --foreground: #17191c;
+  --foreground: #202124;
   --overlay-shadow: 0 -8px 16px -10px rgba(23, 25, 28, 0.12);
   --card: #ffffff;
-  --card-foreground: #17191c;
+  --card-foreground: #202124;
   --popover: #ffffff;
-  --popover-foreground: #17191c;
-  --primary: #2563eb;
+  --popover-foreground: #202124;
+  --primary-base: #4959ce;
+  --primary: var(--primary-base);
   --primary-foreground: #ffffff;
-  --muted: #f3f4f6;
-  --muted-foreground: #5c6370;
+  /* The solid-fill tier of the primary family: buttons, checked boxes,
+     slider fills. Near the accent in light; in dark it stays deep so
+     white button labels keep their contrast while the accent runs
+     bright. */
+  --primary-fill: #4656c8;
+  --muted: #f0f0f1;
+  --muted-foreground: #656569;
   /* One scale step past the surface family: accent marks hover and
      selection on both frame and card surfaces. */
-  --accent: #ced1d6;
-  --accent-foreground: #17191c;
-  --border: #eaecf0;
-  --input: #eaecf0;
+  --accent: #e8e8eb;
+  --accent-foreground: #202124;
+  --border: #ebebec;
+  --input: #ebebec;
   /* Boundary line between the shell and content panes (tab strip base
      and resize seams), one step heavier than interior hairlines. */
-  --seam: #d3d6da;
-  --ring: #2563eb;
+  --seam: #dfdfe0;
+  --ring: #4959ce;
+  /* The raised tier under the paper: the grid header and kindred
+     accessory strips sit one visible step off the card, so accessory
+     chrome reads apart from data without a heavier border. Derived
+     from the card, so theme packs carry it. */
+  --head: color-mix(in srgb, var(--card), var(--muted-foreground) 5%);
+  /* Object icons (tree): type annotations carrying one literal color
+     per object kind — table green, database gold, view purple. Dark
+     ships its own designed literals at the same hues, lifted for the
+     dark card. */
+  --icon-table: #248364;
+  --icon-db: #bc8928;
+  --icon-view: #8654b2;
+  /* The tree's current-table treatment: a primary wash behind the row
+     and the primary text tier on the label — selection speaks in the
+     accent hue, not a gray band. */
+  --sky: color-mix(in srgb, var(--primary) 12%, var(--card));
+  --label-accent: oklch(from var(--primary) calc(l - 0.065) c h);
   --success-base: #16a34a;
   --warning-base: #f59e0b;
   --error-base: #ef4444;
@@ -66,9 +91,10 @@
   --error-text: oklch(from var(--error) calc(min(l - 0.2, 0.47)) c h);
   --info-text: oklch(from var(--info) calc(min(l - 0.2, 0.47)) c h);
   /* Row rules in the data grid: the border hue at a user-tunable share
-     (the grid-line-strength setting). Themes and packs retune the
-     color for free — the strength owns only visibility. */
-  --grid-line-strength: 50%;
+     (the grid-line-strength setting). The row rule reads at full
+     strength by default; themes and packs retune the color for free —
+     the strength owns only visibility. */
+  --grid-line-strength: 100%;
   --grid-line: color-mix(in oklab, var(--border) var(--grid-line-strength), transparent);
   /* The data font size: the one text step the user retunes at runtime
      (the settings slider, px, data surfaces only). Chrome keeps the
@@ -77,46 +103,61 @@
 }
 
 .dark {
-  /* Surface steps stay one perceptible level apart: chrome (deepest)
-     → card (content) → muted (bands) → accent (hover). Steps too close
-     read as drift, not hierarchy. */
-  --background-base: #2e3440;
+  /* Dark ladder (the designed dark): the frame is deepest, the paper
+     sits one subtle step above it, and the accessory tiers — header,
+     bands, activation — run lighter still, so chrome floats over the
+     data. The grays carry a restrained cool cast that ties them to the
+     indigo accent; the selection washes lean into it. */
+  --background-base: #19191c;
   --background: var(--background-base);
   /* The board step is smaller in dark: near-black has little headroom,
      and small deltas stay perceptible at low lightness. */
   --board: oklch(from var(--background) calc(l - 0.02) c h);
-  --foreground: #e2e8f0;
+  --foreground: #e0e0e5;
   --overlay-shadow: 0 -8px 16px -10px rgba(0, 0, 0, 0.65);
-  --card: #3c4251;
-  --card-foreground: #e2e8f0;
-  --popover: #3c4251;
-  --popover-foreground: #e2e8f0;
-  --primary: #3b82f6;
+  --card: #1c1c1f;
+  --card-foreground: #e0e0e5;
+  /* Floating surfaces ride their own raised tier, lighter than the
+     paper they overlap. */
+  --popover: #29292e;
+  --popover-foreground: #e0e0e5;
+  /* The accent runs bright in dark so text, rings, and tints read on
+     the deep card; solid fills stay deep for white labels. */
+  --primary: #989fff;
   --primary-foreground: #ffffff;
-  --muted: #434c5e;
-  --muted-foreground: #b6c1d2;
-  --accent: #525e73;
-  --accent-foreground: #e2e8f0;
-  --border: #4c566a;
-  --input: #4c566a;
-  --seam: #4c566a;
-  --ring: #3b82f6;
-  /* Dark bases derive from the light bases — the var() indirection
-     exists because a custom property cannot reference itself, so the
-     light literal is the only color value in the file per meaning.
-     The lift (+0.17) is calibrated so every ink clears AA on the
-     lifted card (#3c4251); re-tune it together with the card. */
-  --success: oklch(from var(--success-base) calc(min(l + 0.22, 0.93)) calc(c * 0.85) h);
-  --warning: oklch(from var(--warning-base) calc(min(l + 0.22, 0.93)) calc(c * 0.85) h);
-  --error: oklch(from var(--error-base) calc(min(l + 0.22, 0.93)) calc(c * 0.85) h);
+  --primary-fill: #515cc4;
+  --muted: #2d2d33;
+  --muted-foreground: #acacb6;
+  --accent: #393940;
+  --accent-foreground: #e0e0e5;
+  --border: #303035;
+  --input: #4b4b54;
+  --seam: #3b3b42;
+  --ring: var(--primary);
+  /* The raised header tier's dark step — a designed literal (the light
+     side derives its twin from the card). */
+  --head: #202023;
+  /* The tree's selection pair in dark: the indigo-tinted band and the
+     bright text tier. */
+  --sky: #333553;
+  --label-accent: #bcc2ff;
+  /* Semantic darks are the designed dark's hand-picked pairs — softer
+     than a straight lightness lift would place them. */
+  --success: #65d7a5;
+  --warning: #f1c17a;
+  --error: #ff898e;
   --error-foreground: #ffffff;
-  --info: oklch(from var(--info-base) calc(min(l + 0.22, 0.93)) calc(c * 0.85) h);
+  --info: #8ac7ff;
   /* In dark the base is already light enough to read as text — the
      ink rule degenerates to the base itself. */
   --warning-text: var(--warning);
   --success-text: var(--success);
   --error-text: var(--error);
   --info-text: var(--info);
+  /* Object icons: the designed dark literals, same hues as light. */
+  --icon-table: #6ecba4;
+  --icon-db: #e5bb73;
+  --icon-view: #bc9bee;
 }
 
 @theme inline {
@@ -147,13 +188,13 @@
   --color-error-text: var(--error-text);
   --color-info-text: var(--info-text);
 
-  /* Radius ladder: 0 paper (grid, docks, panes), 2 controls (rounded),
-     4 floats (rounded-md cards and rounded-lg dialogs share the step —
-     elevation speaks through shadow and backdrop, not wider gaps).
-     Steps stay tight on purpose: dense surfaces read square-cut. */
-  --radius: 0.125rem;
-  --radius-md: 0.25rem;
-  --radius-lg: 0.25rem;
+  /* Radius ladder: 0 paper (grid, docks, panes), 4 controls (rounded),
+     8 floats (rounded-md cards and rounded-lg dialogs share the step).
+     Steps stay tight on purpose: dense surfaces read square-cut, and
+     tabs stay square. */
+  --radius: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.5rem;
 
   /* The one named easing: an entrance overshoot — an error lands with
      a tap, not a float. Ambient/attention loops stay as keyframes
@@ -181,6 +222,11 @@
   --text-2xs: 0.75rem; /* 12px — dense data surfaces */
   --text-3xs: 0.625rem; /* 10px — status bars and stats */
   --text-4xs: 0.5625rem; /* 9px — badges */
+  /* Steps outside the 9/10/12/14 ladder: 13px tree rows and header
+     field names, 11px header type/comment lines (token names pending
+     confirmation). */
+  --text-tree: 0.8125rem; /* 13px — schema tree rows, header names */
+  --text-type: 0.6875rem; /* 11px — header type & comment lines */
 }
 
 /* Data surfaces (grid cells, value preview, SQL text) ride the user's
@@ -236,40 +282,14 @@ html,
 /* Tab busy sweep: a tinted fill advances across the tab while one of
    its data operations runs, a brighter band riding its leading edge;
    the loop resets and repeats. */
-/* Chrome-style tab feet: the active tab's bottom corners extend into
-   the pane edge with a concave arc — the way a drop meets the water
-   surface, the strip's surface rises to meet the side wall. The arc
-   is a crescent (disc cut out of the corner square), which a border
-   radius cannot express; a hard-stop radial gradient can, exactly.
-   Sized to the base radius tier (2px) so the tab speaks the system's
-   square-cut language — 4px is the popover tier. The feet sit outside
-   the tab's own box, so the tab must raise above its siblings and
-   the strip's padding must be at least a foot wide. */
+/* Tabs are square-cut in both radius modes: no concave corner feet —
+   the active tab meets the strip with a plain edge, and the seam below
+   stays continuous without cutouts. */
 /* Bottom seam along the tab strip: painted via inset shadow so it stays
    continuous across horizontal scrolling while remaining beneath the
-   raised (z-10) active tab and its .tab-feet corners. */
+   raised (z-10) active tab. */
 .tab-strip {
   box-shadow: inset 0 -1px 0 var(--seam);
-}
-
-.tab-feet::before,
-.tab-feet::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  width: 2px;
-  height: 2px;
-  pointer-events: none;
-}
-
-.tab-feet::before {
-  left: -2px;
-  background: radial-gradient(circle 2px at 0 0, transparent 100%, var(--card) 100%);
-}
-
-.tab-feet::after {
-  right: -2px;
-  background: radial-gradient(circle 2px at 100% 0, transparent 100%, var(--card) 100%);
 }
 
 .tab-busy {

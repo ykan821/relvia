@@ -321,9 +321,9 @@ function staged(wrapper: VueWrapper): boolean {
   // The commit verb's primary form is the staged state's one face:
   // the variant keys on the pending count directly — not on the
   // plan's landing (apply's own gate) — so it flips the moment
-  // staging does.
+  // staging does. The variant reads the solid-fill token (--primary-fill).
   const apply = verbButton(wrapper, '提交')
-  return apply !== undefined && apply.classes().includes('bg-primary/85')
+  return apply !== undefined && apply.classes().includes('bg-(--primary-fill)/85')
 }
 
 async function settlePlan(): Promise<void> {

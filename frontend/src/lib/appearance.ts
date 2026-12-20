@@ -167,7 +167,7 @@ export function useFontPrefs() {
  *  writes no override, so stylesheet retunes keep reaching users who
  *  never touched the slider. */
 const GRID_LINE_KEY = 'relvia.gridLine'
-const GRID_LINE_DEFAULT = 50
+const GRID_LINE_DEFAULT = 100
 
 function initialGridLine(): number {
   const saved = Number(localStorage.getItem(GRID_LINE_KEY))
@@ -216,8 +216,8 @@ export type ThemePack =
 
 const PACK_KEY = 'relvia.themePack'
 
-// The roles a pack may carry: the chrome + primary set plus the two
-// editor palette (SQL syntax).
+// The roles a pack may carry: the chrome + primary set, the raised
+// header tier and the object-icon tones, plus the SQL syntax palette.
 const PACK_PROPS = [
   '--background',
   '--foreground',
@@ -233,7 +233,13 @@ const PACK_PROPS = [
   '--input',
   '--primary',
   '--primary-foreground',
+  '--primary-fill',
   '--ring',
+  '--head',
+  '--label-accent',
+  '--icon-table',
+  '--icon-db',
+  '--icon-view',
   '--syntax-keyword',
   '--syntax-string',
   '--syntax-number',
