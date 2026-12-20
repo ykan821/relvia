@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The header's vertical twin: every column of the result set as a
+ * The grid header turned vertical: every column of the result set as a
  * manageable row. The header stays the reading surface hugging the
  * data; this panel is the management surface — same verbs, same
  * single state, different projection. Idle rows keep their icons

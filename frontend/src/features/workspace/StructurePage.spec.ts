@@ -175,7 +175,7 @@ const GridStub = defineComponent({
       viewport: null,
       headerHeight: '2rem',
       revealRow: () => {},
-      breatheRow: () => {},
+      flashRow: () => {},
       slideRows: () => {},
       selectEditValue: () => {},
       clearFocus: () => {},

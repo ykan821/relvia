@@ -600,7 +600,7 @@ function onGripPointerDown(event: PointerEvent, rowId: number): void {
     // withSlotSlide above.
     if (travelled) {
       const index = edit.draft.value.findIndex((row) => row.id === rowId)
-      if (index >= 0) fieldsGridEl.value?.breatheRow(index)
+      if (index >= 0) fieldsGridEl.value?.flashRow(index)
     }
   }
   endGripDrag = up

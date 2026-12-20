@@ -1222,7 +1222,7 @@ function cursorRow(): TreeRow | null {
 }
 
 /** ↑/↓ walk the track and take the selection with them — the keyboard
- *  twin of a click. With no selection on the track, ↓ starts at the
+ *  equivalent of a click. With no selection on the track, ↓ starts at the
  *  first row and ↑ at the last; both ends clamp. Under a query the
  *  whole track is rendered (the filtered tree), so a walk is a plain
  *  select-reveal. */

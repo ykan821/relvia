@@ -103,7 +103,7 @@ function regenerate(): void {
 watch([rowCount, columnCount], regenerate, { immediate: true })
 
 // Frozen-pane control: the pane's geometry (sticky pinning, occluded
-// window, selection twin) is testable without a database. The slider
+// window, the pane's selection box) is testable without a database. The slider
 // pins the leading columns by name — enough to exercise the pane.
 const pinCount = ref(1)
 const pinned = computed(() =>

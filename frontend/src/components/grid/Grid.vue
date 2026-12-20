@@ -586,7 +586,7 @@ const dateKind = computed<DateInputKind | null>(() => {
   return dateKindOf(props.cellEditor?.(props.columns[focusedCell.value.column], focusedRowValues()))
 })
 
-// The combobox twin of dateKind: the focused cell's option list
+// The combobox counterpart of dateKind: the focused cell's option list
 // (row-aware — a family's defaults come from its row), null on every
 // other editor.
 const comboOptions = computed<readonly string[] | null>(() => {
@@ -1249,8 +1249,8 @@ let headerPress: { name: string; x: number; y: number; t: number } | null = null
 const headerDragged = ref<string | null>(null)
 /** The active preview order while the drag runs (null = no splice yet) —
  *  shownColumns renders through it and the FLIP watcher animates every
- *  change, so the yield is the ordinary reorder path wearing a
- *  preview. */
+ *  change, so the yield is the ordinary reorder path with the
+ *  preview applied. */
 const headerPreviewOrder = ref<string[] | null>(null)
 /** The ghost's drift off its frozen base (see headerGrabLeft): the
  *  pointer's travel since the grab, plus the scroll since then on the
@@ -1426,7 +1426,7 @@ function flipElement(el: HTMLElement, dx: number): void {
  *  drag's preview changes go through the same watcher (the yield IS
  *  the FLIP); the floating column sits out — it follows the ghost
  *  transform 1:1 with the pointer, and an easing under it would fight
- *  the hand. */
+ *  the pointer. */
 watch(
   () => headerPreviewOrder.value ?? props.columnOrder,
   async () => {
@@ -1471,8 +1471,8 @@ function onScroll(): void {
   const element = viewport.value
   if (!element) return
   // The render window is this ref's only reactive consumer, and it
-  // moves in column grains — write the position only when the window
-  // actually shifts, so the between-grain frames stay pure compositor
+  // moves per column window — write the position only when the window
+  // actually shifts, so the between-window frames stay pure compositor
   // scrolling (the vertical axis has always worked this way).
   const range = scrolledColumnRange(
     offsets.value,
@@ -1492,10 +1492,10 @@ function onScroll(): void {
   if (gutterInner.value) {
     gutterInner.value.style.transform = `translateY(${-element.scrollTop}px)`
   }
-  // The pane twin follows the horizontal axis the same direct-DOM way —
-  // the box's own stick (see stickPaneBox); the scrollLeft ref updates
-  // in column-window grains, the box tracks every pixel.
-  stickPaneBox()
+  // The pane box follows the horizontal axis the same direct-DOM way —
+  // the box's manual pin (see counterShiftPaneBox); the scrollLeft ref
+  // updates per column window, the box tracks every pixel.
+  counterShiftPaneBox()
   // The pinned overlay layer counter-translates the same way — sticky
   // pinning is out of reach for an absolute overlay layer.
   if (overlayPinnedEl.value)
@@ -1610,7 +1610,7 @@ function rowTint(row: number): string {
 }
 
 /** Reveal one data row after an apply: scroll it to mid-viewport and
- *  breathe the row once (the column reveal's language). */
+ *  flash the row once (the column reveal's language). */
 const flashedRow = ref(-1)
 let rowFlashTimer = 0
 
@@ -1618,12 +1618,12 @@ function revealRow(row: number): void {
   const el = viewport.value
   if (!el) return
   el.scrollTop = Math.max(0, row * ROW_HEIGHT - el.clientHeight / 2 + ROW_HEIGHT / 2)
-  breatheRow(row)
+  flashRow(row)
 }
 
-/** The same breath without the scroll — the settle cue for hosts that
+/** The same flash without the scroll — the settle cue for hosts that
  *  reorder rows without moving the viewport. */
-function breatheRow(row: number): void {
+function flashRow(row: number): void {
   flashedRow.value = row
   clearTimeout(rowFlashTimer)
   rowFlashTimer = window.setTimeout(() => (flashedRow.value = -1), 900)
@@ -1757,22 +1757,21 @@ function headerClick(event: MouseEvent, index: number): void {
   else handlers.selectColumn(index)
 }
 
-/** A slot the eye can see: the pane's own columns, plus scrolled
- *  columns past the pane's occlusion boundary. The gate serves the
- *  pointer drag's sweep alone — the rectangle the machine materializes;
- *  interval spans keep their run, and the drawn bounds derive from the
- *  materialized set, not from this gate. The boundary is the live
- *  scrollLeft + paneWidth in content coordinates: without the scroll
- *  term a column slid under the pane still reads visible and a drag
- *  across the pane sweeps it in. The live element wins — the ref
- *  advances only in window grains and can trail a parked scroll by
- *  whole columns (clamped at either end of the range, it freezes
- *  outright) — and the read happens at a hover, so pixel truth is
- *  what the sweep needs. The ref answers only where no viewport
- *  element exists (unit harnesses). */
+/** Whether the drag's sweep may take the slot: the pane's own columns,
+ *  plus scrolled columns not yet hidden under the pane. Only the
+ *  pointer sweep consults this gate — keyboard spans keep their run,
+ *  and the painted bounds derive from the selection set, not from this
+ *  gate. The boundary is the live element's scrollLeft + paneWidth in
+ *  content coordinates: without the live term, a column already slid
+ *  under the pane would still count as visible, and a drag across the
+ *  pane would sweep it in. The live element wins over the ref — the
+ *  ref advances only per column window and can trail a parked scroll
+ *  by whole columns — and the read happens at a hover, so the exact
+ *  position matters. The ref answers only where no viewport element
+ *  exists (unit harnesses). */
 function slotVisible(slot: number): boolean {
-  const grain = scrollLeft.value
-  const scrolled = viewport.value?.scrollLeft ?? grain
+  const scrollLeftRef = scrollLeft.value
+  const scrolled = viewport.value?.scrollLeft ?? scrollLeftRef
   return slot < pinnedCount.value || (offsets.value[slot + 1] ?? 0) > paneWidth.value + scrolled
 }
 
@@ -1847,11 +1846,12 @@ watch(editorCell, () => {
  *  range (scrolled slots, pane slots, or every slot for the gutter's
  *  row-only view); a pick widens to full columns when no cells joined;
  *  the full-rectangle guard (optional — the gutter's box means "rows
- *  touched", which a split selection still has) keeps a box honest
- *  for the shapes a box cannot be. The set is the only source: the eye
- *  gate reads the scroll of its own moment, so the endpoints cannot be
- *  re-derived later — a moved boundary would name a rectangle the set
- *  never held (the skipped columns painted back in). */
+ *  touched", which a split selection still has) rejects the shapes a
+ *  box cannot take. The set is the only source: the visibility gate
+ *  reads the scroll position of its own moment, so the endpoints
+ *  cannot be re-derived later — a moved boundary would name a
+ *  rectangle the set never held (columns the gate skipped would show
+ *  painted back in). */
 function selectionBounds(
   slotIn: (slot: number) => boolean,
   requireRectangle = true,
@@ -1867,7 +1867,8 @@ function selectionBounds(
 }
 
 /** A slot range's bounds drawn as one content-space rectangle — the
- *  shared body of the box twins; only the slot predicate differs. */
+ *  shared body of the scrolled and pane boxes; only the slot predicate
+ *  differs. */
 function boxFrom(slotIn: (slot: number) => boolean) {
   const bounds = selectionBounds(slotIn)
   if (!bounds) return null
@@ -1883,7 +1884,8 @@ function boxFrom(slotIn: (slot: number) => boolean) {
   }
 }
 
-/** The selection's scrolled range as one box — the follow's home turf.
+/** The selection's scrolled range as one box — the follow's scrolled
+ *  instance.
  *  Derived from the set (occluded slots never joined, so the range is
  *  contiguous by construction); the full-rectangle guard falls back to
  *  per-cell painting for the shapes a box cannot be (the
@@ -1897,7 +1899,8 @@ const selectionBox = computed(() => boxFrom((slot) => slot >= pinnedCount.value)
  *  frame budget's old friend). */
 const boxPaintsScrolled = computed(() => selectionBox.value !== null)
 
-/** The pane's own segment of the same selection — the range box's twin,
+/** The pane's own segment of the same selection — the scrolled box's
+ *  projection onto the pane slots,
  *  so a selection crossing the pane edge moves as one body on both
  *  sides (the pane cells used to light up instantly while the box was
  *  still gliding). Same derivation with the slot range capped below
@@ -1948,17 +1951,17 @@ const splitGutterRuns = computed(() =>
  *
  *  Snappy vs animated share one millisecond budget on a single time
  *  constant — a tight τ kills the visible glide, a loose τ trails the
- *  pointer. But the two percepts never coexist: tracking matters only
+ *  pointer. But the two concerns never coexist: tracking matters only
  *  while the target hops, animation only once it goes quiet. So two
  *  modes switched by target quiet-time: fast drags never pause long
  *  enough to release and hug the pointer; slow drags release between
  *  crossings and every hop becomes a short glide; the drag stop and
  *  programmatic extents (shift+click, shift+arrows) close their
  *  remaining gap visibly. */
-const BOX_TRACK_TAU = 50 // ms — target hopping: hug it
-const BOX_SETTLE_TAU = 160 // ms — target quiet: glide the gap shut
+const BOX_TRACK_DECAY_MS = 50 // ms — target hopping: hug it
+const BOX_SETTLE_DECAY_MS = 160 // ms — target quiet: glide the gap shut
 const BOX_QUIET_MS = 100 // hop silence that switches the mode
-/** One followed rectangle. The scrolled range's box and the pane's twin
+/** One followed rectangle. The scrolled range's box and the pane box
  *  are two instances sharing one rAF and one mode clock — the two
  *  segments of a single selection move as one body. */
 interface BoxFollow {
@@ -2000,15 +2003,15 @@ function writeBox(follow: BoxFollow): void {
   el.style.height = `${follow.anim.height}px`
 }
 
-/** The pane twin's horizontal counter-shift: its coordinates are pane
+/** The pane box's horizontal counter-shift: its coordinates are pane
  *  slots' content offsets, but it hangs in the scrolled content where
  *  the viewport's scrollLeft translates everything by -scrollLeft —
  *  so it would slide away from the pinned cells it belongs to. The
- *  pinned cells stick (sticky), the box does not; this transform is
- *  the box's own stick. Read off the element every frame — the
- *  scrollLeft ref updates in column-window grains, the box must track
+ *  pinned cells pin by sticky positioning; this transform is the box's
+ *  manual equivalent. Read off the element every frame — the
+ *  scrollLeft ref updates per column window, the box must track
  *  every pixel. */
-function stickPaneBox(): void {
+function counterShiftPaneBox(): void {
   const el = paneBoxEl.value
   if (!el) return
   const shift = viewport.value?.scrollLeft ?? 0
@@ -2018,8 +2021,8 @@ function stickPaneBox(): void {
 function boxStep(now: number): void {
   const dt = boxLast ? Math.min(now - boxLast, 100) : 16
   boxLast = now
-  const tau = now - boxTargetAt > BOX_QUIET_MS ? BOX_SETTLE_TAU : BOX_TRACK_TAU
-  const k = 1 - Math.exp(-dt / tau)
+  const decay = now - boxTargetAt > BOX_QUIET_MS ? BOX_SETTLE_DECAY_MS : BOX_TRACK_DECAY_MS
+  const k = 1 - Math.exp(-dt / decay)
   let moving = false
   let active = false
   for (const follow of boxFollows) {
@@ -2039,7 +2042,7 @@ function boxStep(now: number): void {
     writeBox(follow)
     if (!settled) moving = true
   }
-  stickPaneBox()
+  counterShiftPaneBox()
   if (!active) {
     boxRaf = 0
     boxLast = 0
@@ -2067,7 +2070,7 @@ watch(
         writeBox(follow)
       }
     }
-    stickPaneBox()
+    counterShiftPaneBox()
     if (!boxRaf) {
       boxLast = 0
       boxRaf = requestAnimationFrame(boxStep)
@@ -2141,12 +2144,12 @@ defineExpose({
   /** The header's height (rem string) — overlaid affordances start
    *  below it. */
   headerHeight,
-  /** Scroll one row to mid-viewport and breathe it (post-apply
+  /** Scroll one row to mid-viewport and flash it (post-apply
    *  reveal). */
   revealRow,
-  /** The row breath alone, viewport untouched — the settle cue for
+  /** The row flash alone, viewport untouched — the settle cue for
    *  in-place reorders. */
-  breatheRow,
+  flashRow,
   /** The slot-swap slide for an in-place reorder: call in the same
    *  tick as the mutation, with rowMotion.slotMoves(before, after). */
   slideRows,
@@ -2664,7 +2667,7 @@ defineExpose({
         <!-- The scrolled range's selection: ONE box object (fill and
              border live on the same div, so they cannot desync), followed
              per frame; its left sliver slides under the pane's opaque
-             pinned cells. The pane's twin below is the same follow's
+             pinned cells. The pane box below is the same follow's
              second projection — one selection, one motion, on both
              sides of the pane edge. -->
         <div
