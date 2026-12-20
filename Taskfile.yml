@@ -40,7 +40,9 @@ tasks:
         {{else}}
         packages="./internal/... ./cmd/..."
         {{end}}
-        go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run --new-from-rev=$(git merge-base origin/dev HEAD) $packages
+        # A checkout without origin/dev (fork, shallow, PR ref) falls
+        # back to HEAD: the lint runs on an empty diff, vet and test carry.
+        go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run --new-from-rev=$(git merge-base origin/dev HEAD 2>/dev/null || echo HEAD) $packages
         go vet $packages
         go test $packages
 
