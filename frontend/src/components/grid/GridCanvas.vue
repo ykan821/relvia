@@ -317,6 +317,7 @@ const paintInputs = computed(() => [
   props.focusedCell,
   props.editing,
   props.bitmapDraft,
+  props.focusRightPad,
   props.decorations,
   props.ghost,
   props.contentWidth,
@@ -728,9 +729,13 @@ function draw(): void {
       }
       const variant = mutedItalic ? (plan.pk ? 'ib' : 'i') : plan.pk ? 'b' : ''
       // The focused cell's entry button rides above the bitmap while
-      // the session paints its pristine draft — fit short of it.
+      // the session paints its pristine draft — fit short of it. The
+      // reservation replaces the right padding rather than stacking
+      // beside it: the bound mirrors the editor input's content box.
       const entryPad = index === focusRow && props.editing ? props.focusRightPad : 0
-      const shown = fitText(ctx, variant, text, view.width - CELL_PADDING * 2 - entryPad)
+      const fitWidth =
+        entryPad > 0 ? view.width - CELL_PADDING - entryPad : view.width - CELL_PADDING * 2
+      const shown = fitText(ctx, variant, text, fitWidth)
       ctx.fillText(shown, textX, y + textBase)
       if (plan.fk) {
         // The dashed underline sits on the text baseline, two pixels
