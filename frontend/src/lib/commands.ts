@@ -41,6 +41,7 @@ export const menus: Menu[] = [
           checked: () => themeChoice.value === choice,
         })),
       },
+      { key: 'databasePanel' },
       { key: 'relations' },
       { key: 'inspector' },
     ],

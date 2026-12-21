@@ -36,7 +36,7 @@ function run(action: MenuAction): void {
 </script>
 
 <template>
-  <MenubarRoot class="flex h-(--chrome-menu) shrink-0 items-center gap-0.5 bg-background px-1 text-2xs">
+  <MenubarRoot class="flex h-(--chrome-menu) shrink-0 items-center gap-0.5 border-b border-seam bg-background px-1 text-2xs">
     <MenubarMenu v-for="menu in menus" :key="menu.key">
       <MenubarTrigger
         class="cursor-pointer rounded px-2 py-0.5 outline-none data-[highlighted]:bg-foreground/5 data-[state=open]:bg-accent"
@@ -97,5 +97,8 @@ function run(action: MenuAction): void {
         </MenubarContent>
       </MenubarPortal>
     </MenubarMenu>
+    <div v-if="$slots.trailing" class="ml-auto flex items-center gap-1 pr-1">
+      <slot name="trailing" />
+    </div>
   </MenubarRoot>
 </template>

@@ -17,8 +17,6 @@ defineProps<{
   title: string
   /** Tooltip for the close affordance (caller-localized). */
   closeTitle: string
-  /** Inset the left seam below the 28px tab strip when tabs are open. */
-  seamInset?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -65,7 +63,6 @@ onBeforeUnmount(() => {
       direction="col"
       align="start"
       surface="background"
-      :seam-inset="seamInset"
       class="shrink-0"
       @mousedown="onDragStart"
     />
@@ -74,7 +71,7 @@ onBeforeUnmount(() => {
       class="flex shrink-0 flex-col overflow-hidden bg-background"
       :style="{ width: size + 'px' }"
     >
-      <div class="flex h-7 shrink-0 items-center justify-between border-b border-border px-2">
+      <div class="flex h-(--chrome-row) shrink-0 items-center justify-between border-b border-border px-2">
         <span class="truncate font-mono text-2xs font-semibold">{{ title }}</span>
         <UiIconButton :icon="X" :title="closeTitle" @click="emit('close')" />
       </div>

@@ -169,6 +169,7 @@ export interface QueryHistoryEntry {
 interface PersistedState {
   tabs: WorkspaceTab[]
   activeTabId: string
+  sidebarOpen: boolean
   sidebarWidth: number
   /** Right dock (panel views): exists only while a view is open;
    *  width persists so an opened layout stays as the user shaped it. */
@@ -224,6 +225,7 @@ function loadPersisted(): PersistedState {
       return {
         tabs,
         activeTabId: parsed.activeTabId ?? '',
+        sidebarOpen: parsed.sidebarOpen !== false,
         sidebarWidth: parsed.sidebarWidth ?? 240,
         dockOpen: parsed.dockOpen === true,
         dockWidth: parsed.dockWidth ?? 280,
@@ -256,6 +258,7 @@ function loadPersisted(): PersistedState {
   return {
     tabs: [],
     activeTabId: '',
+    sidebarOpen: true,
     sidebarWidth: 240,
     dockOpen: false,
     dockWidth: 280,
@@ -356,6 +359,7 @@ export const useWorkspaceStore = defineStore('workspace', {
           JSON.stringify({
             tabs: this.tabs,
             activeTabId: this.activeTabId,
+            sidebarOpen: this.sidebarOpen,
             sidebarWidth: this.sidebarWidth,
             dockOpen: this.dockOpen,
             dockWidth: this.dockWidth,
@@ -634,6 +638,19 @@ export const useWorkspaceStore = defineStore('workspace', {
       delete this.tabReadout[id]
     },
 
+    /** Toggle the left database panel open or closed and persist. */
+    toggleSidebar(): void {
+      this.sidebarOpen = !this.sidebarOpen
+      this.persist()
+    },
+
+    /** Ensure the left database panel is visible (e.g. reveal-in-tree). */
+    openSidebar(): void {
+      if (this.sidebarOpen) return
+      this.sidebarOpen = true
+      this.persist()
+    },
+
     /** Clamp the sidebar width without persisting — the drag loop calls
      *  this every frame; persistence happens once on drag end. Only a
      *  floor here: the physical max (leave the main area its strip) is a
@@ -653,8 +670,8 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.persist()
     },
 
-    /** Open the dock for a context. Every entry point (menu, tool
-     *  strip, tree) comes through here: an explicit context wins, else
+    /** Open the dock for a context. Every entry point (menu, top-bar
+     *  toggle, tree) comes through here: an explicit context wins, else
      *  the active tab's table context, else the previously inspected
      *  object stays. */
     openDock(context?: DockContext): void {

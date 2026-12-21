@@ -28,7 +28,7 @@ export default {
       copyName: '复制名称',
       revealInTree: '在树中定位',
     },
-    dockHint: '右键树中的表选「检视」，或打开一个表标签',
+    dockHint: '在左侧右键一张表选择「查看详情」，或打开一个表标签',
     rows: '{count} 行',
     rowsShort: '行',
     loaded: '已加载 {count}',
@@ -99,7 +99,7 @@ export default {
   tableMenu: {
     openData: '打开数据',
     designTable: '设计表',
-    viewDdl: '检视',
+    viewDdl: '查看详情',
     copyName: '复制表名',
     export: '导出',
     refresh: '刷新',
@@ -406,8 +406,9 @@ export default {
         solarizedLight: 'Solarized 浅色',
         solarizedDark: 'Solarized 深色',
       },
+      'databasePanel': '数据库面板',
       'relations': '关系画布',
-      'inspector': '对象检视器',
+      'inspector': '对象详情',
     },
     tools: {
       'connections': '管理连接',
@@ -420,6 +421,13 @@ export default {
       'about': '关于 Relvia',
       'designStudio': '设计工作室',
     },
+  },
+  rail: {
+    label: '主导航',
+    database: '数据库',
+    favorites: '收藏',
+    recent: '最近访问',
+    queries: 'SQL 查询',
   },
   editorMenu: {
     runStatement: '运行此语句',

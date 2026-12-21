@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Copy, TableProperties } from 'lucide-vue-next'
+import { Copy, PanelRight } from 'lucide-vue-next'
 import TopMenuBar from '@/components/shell/TopMenuBar.vue'
+import NavigationRail from '@/components/shell/NavigationRail.vue'
 import UiSearchPanel from '@/components/ui/UiSearchPanel.vue'
 import UiDock from '@/components/ui/UiDock.vue'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
@@ -108,6 +109,10 @@ function runMenuAction(action: MenuAction): void {
     connectionsOpen.value = true
     return
   }
+  if (action.key === 'databasePanel') {
+    workspace.toggleSidebar()
+    return
+  }
   if (action.key === 'inspector') {
     workspace.toggleDock()
     return
@@ -167,17 +172,42 @@ onMounted(() => void relationsStore.loadEdges())
   <GridProbe v-else-if="devRoute === '#/dev/grid' && GridProbe" class="h-screen bg-background text-foreground" />
 
   <div v-else class="flex h-screen flex-col bg-background text-foreground">
-    <!-- top menu bar: global actions (placement grammar level 1) -->
-    <TopMenuBar @action="runMenuAction" />
+    <!-- top menu bar: global actions (placement grammar level 1); the
+         trailing slot holds the object-details toggle -->
+    <TopMenuBar @action="runMenuAction">
+      <template #trailing>
+        <button
+          type="button"
+          class="inline-flex size-6 cursor-pointer items-center justify-center rounded transition-colors focus-visible:ring-2 focus-visible:ring-primary/50"
+          :class="
+            workspace.dockOpen
+              ? 'bg-(--active-tint) text-(--label-accent) hover:bg-(--active-tint-hover)'
+              : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
+          "
+          :aria-pressed="workspace.dockOpen"
+          :aria-label="t('menuItems.view.inspector')"
+          :title="t('menuItems.view.inspector')"
+          @click="workspace.toggleDock()"
+        >
+          <PanelRight class="size-3.5" />
+        </button>
+      </template>
+    </TopMenuBar>
 
     <div class="flex min-h-0 flex-1">
+      <NavigationRail
+        :database-open="workspace.sidebarOpen"
+        @toggle-database="workspace.toggleSidebar()"
+      />
       <aside
+        v-show="workspace.sidebarOpen"
         class="flex shrink-0 flex-col overflow-hidden bg-background"
         :style="{ width: effectiveSidebarWidth + 'px' }"
       >
-        <!-- The navigation tree is shell-owned chrome: it stays mounted in
-             every mode and adapts its row affordances (relations mode adds
-             canvas checkboxes). -->
+        <!-- The database navigation tree is shell-owned chrome: it stays
+             mounted while collapsed so expanded branches and search
+             state survive toggling, and adapts its row affordances in
+             relations mode. -->
         <SchemaTree
           ref="schemaTree"
           :relations-mode="workspace.activeTab?.kind === 'canvas'"
@@ -189,20 +219,24 @@ onMounted(() => void relationsStore.loadEdges())
         />
       </aside>
       <UiResizeHandle
+        v-show="workspace.sidebarOpen"
         direction="col"
         surface="background"
-        :seam-inset="workspace.tabs.length > 0"
         class="shrink-0"
         @mousedown="onResizeStart"
       />
       <!-- content column: the main area; the value editor overlays its
-           lower edge (between the nav tree and the right dock). Sibling
-           panes stay flat — the frame seam and hairlines separate them -->
+           lower edge (between the database panel and the right detail
+           panel). Sibling panes stay flat — frame seams and hairlines
+           separate them -->
       <div class="relative flex min-w-0 flex-1 flex-col">
         <main class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
           <WorkspaceMain
             @reveal-table="
-              (payload) => schemaTree?.revealTable(payload.connectionId, payload.schema, payload.table)
+              (payload) => {
+                workspace.openSidebar()
+                schemaTree?.revealTable(payload.connectionId, payload.schema, payload.table)
+              }
             "
             @create-connection="openConnectionForm(null)"
             @open-search="searchOpen = true"
@@ -226,12 +260,11 @@ onMounted(() => void relationsStore.loadEdges())
           />
         </ValueEditorPanel>
       </div>
-      <!-- right dock: the object inspector — DDL / table-info sub-views
-           over one captured context -->
+      <!-- right detail panel: DDL / table-info sub-views over one
+           captured object context -->
       <UiDock
         :open="workspace.dockOpen"
         :size="effectiveDockWidth"
-        :seam-inset="workspace.tabs.length > 0"
         :title="dockContext ? `${dockContext.schema}.${dockContext.table}` : t('menuItems.view.inspector')"
         :close-title="t('workspace.close')"
         @close="workspace.toggleDock()"
@@ -285,22 +318,6 @@ onMounted(() => void relationsStore.loadEdges())
         </div>
         <p v-else class="p-3 text-2xs text-muted-foreground">{{ t('workspace.dockHint') }}</p>
       </UiDock>
-      <!-- tool strip: the toolbar that opens the inspector dock — the
-           value editor opens from the grids' verb bars instead -->
-      <div class="flex w-8 shrink-0 flex-col items-center border-l border-border py-1">
-        <button
-          class="flex size-6 cursor-pointer items-center justify-center rounded"
-          :class="
-            workspace.dockOpen
-              ? 'bg-accent text-foreground'
-              : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
-          "
-          :title="t('menuItems.view.inspector')"
-          @click="workspace.toggleDock()"
-        >
-          <TableProperties class="size-3" />
-        </button>
-      </div>
     </div>
 
     <ConnectionsWindow
@@ -339,18 +356,23 @@ onMounted(() => void relationsStore.loadEdges())
       @close="workspace.acknowledgeWorkspaceReset()"
     />
 
-    <!-- status bar: left slot aligns its right border with the tree's
-         vertical seam (sidebar width + the resize handle's 0.25rem —
-         rem, so UI scale keeps the two lines aligned), followed by the
-         active tab's SQL/status readout and right-aligned runtime
+    <!-- status bar: left slot aligns its right border with the left
+         column's seam (navigation rail + database panel + resize handle
+         when open; navigation rail alone when collapsed), followed by
+         the active tab's SQL/status readout and right-aligned runtime
          readouts. -->
     <footer
       class="flex h-6 shrink-0 items-center border-t border-seam bg-background font-mono text-2xs text-muted-foreground"
     >
       <div
         aria-hidden="true"
-        class="h-full shrink-0 border-r border-seam"
-        :style="{ width: `calc(${effectiveSidebarWidth}px + 0.25rem)` }"
+        class="h-full shrink-0 border-r"
+        :class="workspace.sidebarOpen ? 'border-seam' : 'border-border'"
+        :style="{
+          width: workspace.sidebarOpen
+            ? `calc(var(--chrome-rail) + ${effectiveSidebarWidth}px + 0.25rem)`
+            : 'var(--chrome-rail)',
+        }"
       />
       <div class="flex h-full min-w-0 flex-1 items-center px-3">
         <input

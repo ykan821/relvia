@@ -28,7 +28,7 @@ export default {
       copyName: 'Copy Name',
       revealInTree: 'Reveal in Tree',
     },
-    dockHint: 'Right-click a table in the tree → Inspect, or open a table tab',
+    dockHint: 'Right-click a table on the left → View Details, or open a table tab',
     rows: '{count} rows',
     rowsShort: 'rows',
     loaded: 'loaded {count}',
@@ -101,7 +101,7 @@ export default {
   tableMenu: {
     openData: 'Open Data',
     designTable: 'Design Table',
-    viewDdl: 'Inspect',
+    viewDdl: 'View Details',
     copyName: 'Copy Table Name',
     export: 'Export',
     refresh: 'Refresh',
@@ -410,8 +410,9 @@ export default {
         solarizedLight: 'Solarized Light',
         solarizedDark: 'Solarized Dark',
       },
+      'databasePanel': 'Database Panel',
       'relations': 'Relation Canvas',
-      'inspector': 'Object Inspector',
+      'inspector': 'Object Details',
     },
     tools: {
       'connections': 'Manage Connections',
@@ -424,6 +425,13 @@ export default {
       'about': 'About Relvia',
       'designStudio': 'Design Studio',
     },
+  },
+  rail: {
+    label: 'Primary navigation',
+    database: 'Database',
+    favorites: 'Favorites',
+    recent: 'Recent',
+    queries: 'SQL Queries',
   },
   editorMenu: {
     runStatement: 'Run Statement',

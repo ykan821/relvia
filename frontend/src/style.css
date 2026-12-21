@@ -58,16 +58,17 @@
   /* Rhythm: chrome heights are rem-based so UI scale adjusts them
      together while data rows stay locked in px. --chrome-height tracks
      the density baseline (1.75rem = 28px at 100%); middle chrome bands
-     (tab strip, query strip, edit verb bar, sidebar search, query
-     context bar, structure and inspector sub-tabs) add 0.375rem (6px)
-     for 2.125rem (34px), while controls inside those bands step
+     (tab strip, query strip, edit verb bar, database title/search,
+     query context bar, structure and detail sub-tabs) add 0.375rem
+     (6px) for 2.125rem (34px), while controls inside those bands step
      0.125rem (2px) below for 1.625rem (26px) — a 4px top/bottom inset.
-     The menu bar (1.875rem / 30px) and status footer (1.5rem / 24px)
-     stay fixed. */
+     The menu bar (1.875rem / 30px), status footer (1.5rem / 24px), and
+     navigation rail (2.25rem / 36px wide) stay fixed. */
   --chrome-height: 1.75rem;
   --chrome-row: calc(var(--chrome-height) + 0.375rem);
   --chrome-control: calc(var(--chrome-height) - 0.125rem);
   --chrome-menu: 1.875rem;
+  --chrome-rail: 2.25rem;
   /* Object icons (tree): type annotations carrying one literal color
      per object kind — table green, database gold, view purple. Dark
      ships its own designed literals at the same hues, lifted for the
@@ -80,6 +81,11 @@
      accent hue, not a gray band. */
   --sky: color-mix(in srgb, var(--primary) 12%, var(--card));
   --label-accent: oklch(from var(--primary) calc(l - 0.065) c h);
+  /* Icon-toggle latched wash: lighter and translucent compared to --sky,
+     so active layout and tool switches read cleanly over chrome without
+     looking like opaque patches. */
+  --active-tint: color-mix(in srgb, var(--primary) 8%, transparent);
+  --active-tint-hover: color-mix(in srgb, var(--primary) 13%, transparent);
   --success-base: #16a34a;
   --warning-base: #f59e0b;
   --error-base: #ef4444;
@@ -154,6 +160,8 @@
      bright text tier. */
   --sky: #333553;
   --label-accent: #bcc2ff;
+  --active-tint: color-mix(in srgb, var(--primary) 14%, transparent);
+  --active-tint-hover: color-mix(in srgb, var(--primary) 20%, transparent);
   /* Semantic darks are the designed dark's hand-picked pairs — softer
      than a straight lightness lift would place them. */
   --success: #65d7a5;

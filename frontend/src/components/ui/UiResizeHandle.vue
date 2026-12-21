@@ -2,24 +2,20 @@
 /**
  * Resize drag handle: keeps a 4px hit zone painted in the adjacent
  * surface color (`card` inside content panes, `background` beside outer
- * shell panels). A 1px seam line sits flush at the content edge (`end`
- * = right edge vertical / top edge horizontal; `start` mirrors to the
- * left edge for right-side docks). `seamInset` starts vertical seams
- * below the tab strip (--chrome-row) so the outer shell flows
- * uninterrupted across top corners while hovering still highlights the
- * full handle height.
+ * shell panels). A 1px seam line runs the handle's full height/width,
+ * flush at the content edge (`end` = right edge vertical / top edge
+ * horizontal; `start` mirrors to the left edge for right-side docks) —
+ * the shell seams stay unbroken from the menu bar to the status bar.
  */
 withDefaults(
   defineProps<{
     direction: 'col' | 'row'
     align?: 'start' | 'end'
     surface?: 'card' | 'background'
-    seamInset?: boolean
   }>(),
   {
     align: 'end',
     surface: 'card',
-    seamInset: false,
   },
 )
 </script>
@@ -37,7 +33,7 @@ withDefaults(
       :class="
         direction === 'col'
           ? [
-              seamInset ? 'top-(--chrome-row) bottom-0 group-hover:top-0' : 'inset-y-0',
+              'inset-y-0',
               align === 'start' ? 'left-0 w-px group-hover:w-full' : 'right-0 w-px group-hover:w-full',
             ]
           : 'inset-x-0 top-0 h-px group-hover:h-full'

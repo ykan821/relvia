@@ -16,13 +16,14 @@
 
 | 层级 | 承载区域 | 视觉角色 | 说明 |
 |---|---|---|---|
-| 框架 | 菜单栏、状态栏、Schema 树、检视器 dock | 窗框灰（`--background`） | 外壳底面；Schema 树吸顶行取框架实色底、无投影，仅以下缘 hairline 分隔 |
+| 框架 | 菜单栏、状态栏、左侧导航 Rail、数据库面板、对象详情面板 | 窗框灰（`--background`） | 外壳底面；数据库面板吸顶行取框架实色底、无投影，仅以下缘 hairline 分隔 |
 | 次级面 | 页签条、表头、附属工具条 | 次级灰（`--head`） | 浅色由卡白与 `muted-foreground` 按比例混出，深色取定值，主题包可覆盖；条上的输入框保持纸面底 + 边界 |
 | 纸面 | 网格、编辑器、查询栏与执行上下文栏、结构页、空态页 | 卡白（`--card`） | 主内容工作面 |
 | 板面 | ER 画布 | 板灰（`--board`） | 不手挑色值，由 `--background` 按公式降一档亮度派生，主题包自动携带 |
 
 - **深色明度关系**：深色下框架最深，纸面略高于框架，次级面与 accent 依次更亮；此次序不作调整。
-- **边界规则**：纸面与框架之间用 `--seam` 分界；框架之内与纸面之内的分隔走 hairline；平级表面互不投影。
+- **边界规则**：纸面与框架之间（数据库面板右缘、对象详情面板左缘）用 `--seam` 分界，垂直分界缝从菜单栏下缘贯通到底部状态栏；框架之内（导航 Rail 与数据库面板之间）与纸面之内的分隔走 hairline；平级表面互不投影。
+- **状态栏分段**：底部状态栏采用两段式布局，左段宽度随导航 Rail 与数据库面板的展开状态联动，右缘 `--seam` 与上方分界缝上下对齐；右段自内容区左缘承载 SQL 与运行信息。
 
 ## 2. 色彩
 
@@ -66,7 +67,7 @@
 | 对话框与窗口 | `UiDialog`、`UiWindow` | `rounded-lg` | 实色 `bg-card` | `shadow-3` | `overflow-hidden`、`bg-black/25` |
 | 瞬态通知 | `UiToast` | `rounded-md` | 实色 `bg-card` | `shadow-2` | 层级恒在模态之上 |
 | 提示气泡 | `UiTooltip` | `rounded-md` | 实色 `bg-popover` | `shadow-2` | `text-2xs`；单条短句，悬停与键盘聚焦显现，贴边自动翻转 |
-| 覆盖 dock 与内容区 | 侧栏、检视器 dock | `0`（直角） | 内容 `bg-card`，树与 dock `bg-background` | `shadow-overlay`（朝内容） | 以 `bg-seam` 分隔 |
+| 覆盖 dock 与内容区 | 数据库面板、对象详情面板（`UiDock`） | `0`（直角） | 内容 `bg-card`，数据库面板与对象详情面板 `bg-background` | `shadow-overlay`（朝内容） | 以 `bg-seam` 分隔 |
 | 平面 | 常规控件与平级面板 | 控件 `rounded` | 实色 | 无 | 平级表面互不投影 |
 
 - **通用约束**：内嵌块圆角比宿主小一档（`8 → 4`）；页签恒取直角；毛玻璃只用于轻浮层与 Spotlight；全屏遮罩一律用黑底透明（`bg-black/*`），禁止用 `bg-foreground/*`（深色下会泛白雾）。
@@ -79,7 +80,7 @@
 | 状态 | 样式 | 约束 |
 |---|---|---|
 | 悬停轻扫（Hover） | `bg-foreground/5` | 用于按钮、图标按钮、菜单项；不得叠加在游标行上覆盖键盘游标高亮 |
-| 按下 / 锁存（Press / Latched） | 按下 `active:bg-foreground/10`，锁存 `bg-foreground/5 text-foreground` | — |
+| 按下 / 锁存（Press / Latched） | 按下 `active:bg-foreground/10`，常规锁存 `bg-foreground/5 text-foreground`；纯图标开关锁存 `bg-(--active-tint) text-(--label-accent)`（悬停 `bg-(--active-tint-hover)`） | 纯图标开关统一取 `rounded`（4px）与轻透主色底 |
 | 键盘游标（Active） | `bg-accent`（圆角内嵌块） | Combobox `data-highlighted`；指针悬停同样驱动游标，无独立悬停轻扫层，优先级高于 Hover |
 | 已选值（Selected） | `font-medium text-primary` | 枚举型下拉的当前已选项，可与 `Active` 叠加 |
 | 不可用 / 计划中（Disabled / Muted） | 控件 `opacity-50 pointer-events-none`；计划项 `text-muted-foreground/60` | 计划项行本身不硬写 `text-foreground` 造成撞色 |
@@ -97,13 +98,16 @@
 
 | 区域 / 控件 | 标准档高度 | Token / 单位 | 说明 |
 |---|---|---|---|
-| 顶部菜单栏 | `30px` | `--chrome-menu: 1.875rem` | 固定档 |
+| 顶部菜单栏 | `30px` | `--chrome-menu: 1.875rem` | 固定档；右缘承载对象详情开关（`24×24px`） |
 | 底部状态栏 | `24px` | `h-6`（`1.5rem`） | 固定档 |
-| 中间单行 chrome | `34px` | `--chrome-row`（`calc(var(--chrome-height) + 0.375rem)`，`2.125rem`） | 页签条、查询栏、侧栏搜索行、编辑动词条、执行上下文栏、结构页与检视器子页签条 |
+| 左侧导航 Rail | `36px`（宽） | `--chrome-rail: 2.25rem` | 常驻左缘，活动项以左侧 `2px` `bg-primary` 竖条指示 |
+| 中间单行 chrome | `34px` | `--chrome-row`（`calc(var(--chrome-height) + 0.375rem)`，`2.125rem`） | 与左右面板对应行构成水平基线（见下） |
 | 行内控件 | `26px` | `--chrome-control`（`calc(var(--chrome-height) - 0.125rem)`，`1.625rem`） | 按钮、输入框、子页签、ghost 下拉；同一控件族必须同档 |
 | 辅助控件档 | `24px` | `h-6`（`1.5rem`） | 微型嵌入面：浮层行内编辑、查找条与行内小输入、2xs 下拉、行内小按钮；同一控件族必须同档 |
 | 对话框与窗口标题栏 | `36px` | `rem` | 唯一高一档的例外 |
 | 数据行 | `28px` | `ROW_HEIGHT = 28px`（锁定 `px`） | 同类表面必须同档 |
+
+- **水平基线**：数据库面板标题行、页签条与对象详情面板标题行同高（`--chrome-row`）；数据库面板搜索行、表页单行查询栏（或查询页执行上下文栏 / 结构页子页签栏）与对象详情面板子页签栏同高（`--chrome-row`）。
 
 ### 图标尺寸与来源
 
@@ -131,7 +135,9 @@
 | 打开连接 | `PlugZap` | 关闭连接 | `Unplug` |
 | 主键 | `KeyRound` | 表 | `Table` |
 | 视图 | `ScanEye` | 视图组 | `Eye` |
-| 命令 | `Command` | | |
+| 命令 | `Command` | 对象详情 | `PanelRight` |
+| 数据库 | `Database` | 收藏 | `Star` |
+| 最近访问 | `History` | SQL 查询（Rail） | `CodeXml` |
 
 ### 树节点着色规则
 
@@ -149,7 +155,7 @@
 ### 交互约定
 
 - `Esc` 表示取消或关闭；`Enter` 表示确认或执行；`Ctrl+Enter` 运行光标所在的语句。
-- **列表搜索形态**：常驻搜索框只设两处——Schema 树与列面板；其余列表不设，获得焦点后直接键入即筛选，左下角显示临时指示条。Schema 树搜索的行为细节（命中呈现、走行、焦点流转）归组件代码注释。
+- **列表搜索形态**：常驻搜索框只设两处——数据库面板与列面板；其余列表不设，获得焦点后直接键入即筛选，左下角显示临时指示条。数据库面板搜索的行为细节（命中呈现、走行、焦点流转）归组件代码注释。
 - **滚动条**：一律用标准细样式（`scrollbar-width: thin` + `scrollbar-color` 定 thumb 颜色），不用 WebKit 自绘样式。
 - **文本选择**：全局禁用；数据区与输入框豁免。
 - **主区布局**：主区是二叉 pane 树，tab 内容组件不得假设自己独占主区。

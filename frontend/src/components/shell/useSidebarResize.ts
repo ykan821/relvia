@@ -13,17 +13,23 @@ const MIN_MAIN_WIDTH = 480
 const MIN_MAIN_HEIGHT = 360
 /** TopMenuBar (30px) + status footer (24px), the fixed chrome rows. */
 const CHROME_HEIGHT = 54
+/** NavigationRail width at 100% scale (--chrome-rail: 2.25rem). */
+const RAIL_WIDTH = 36
 
 export function useSidebarResize() {
   const workspace = useWorkspaceStore()
   const resizing = ref(false)
+  let dragStartX = 0
+  let dragStartWidth = 0
 
   function onResizeStart(event: MouseEvent): void {
     event.preventDefault()
     resizing.value = true
+    dragStartX = event.clientX
+    dragStartWidth = effectiveSidebarWidth.value
   }
   function onResizeMove(event: MouseEvent): void {
-    if (resizing.value) workspace.setSidebarWidth(event.clientX)
+    if (resizing.value) workspace.setSidebarWidth(dragStartWidth + (event.clientX - dragStartX))
   }
   function onResizeEnd(): void {
     if (!resizing.value) return
@@ -35,16 +41,20 @@ export function useSidebarResize() {
   // a narrow window; the preference itself stays untouched.
   const viewportWidth = ref(window.innerWidth)
   const effectiveSidebarWidth = computed(() =>
-    Math.min(workspace.sidebarWidth, Math.max(180, viewportWidth.value - MIN_MAIN_WIDTH)),
-  )
-  // Same contract for the dock, minus what the sidebar and the tool
-  // strip already claim (w-8 = 32px).
-  const effectiveDockWidth = computed(() =>
     Math.min(
-      workspace.dockWidth,
-      Math.max(200, viewportWidth.value - effectiveSidebarWidth.value - 32 - MIN_MAIN_WIDTH),
+      workspace.sidebarWidth,
+      Math.max(180, viewportWidth.value - RAIL_WIDTH - MIN_MAIN_WIDTH),
     ),
   )
+  // Same contract for the right detail panel, minus what the left rail
+  // and (when open) the database panel already claim.
+  const effectiveDockWidth = computed(() => {
+    const leftClaim = RAIL_WIDTH + (workspace.sidebarOpen ? effectiveSidebarWidth.value : 0)
+    return Math.min(
+      workspace.dockWidth,
+      Math.max(200, viewportWidth.value - leftClaim - MIN_MAIN_WIDTH),
+    )
+  })
   // And for the value editor panel: at most the content column's height
   // minus the main area's readable height.
   const viewportHeight = ref(window.innerHeight)

@@ -2134,10 +2134,18 @@ function openExportFromMenu(): void {
 
 <template>
   <div class="flex h-full flex-col">
+    <!-- panel title row: aligns with the workspace tab strip (baseline 1) -->
+    <div class="flex h-(--chrome-row) shrink-0 items-center border-b border-border px-3">
+      <span class="truncate text-xs font-semibold tracking-wide text-muted-foreground">
+        {{ t('rail.database') }}
+      </span>
+    </div>
+
     <!-- persistent search bar with the panel's three actions beside it:
-         the tree mirrors typed queries into the input; Esc clears (from
-         either surface) -->
-    <div class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 px-2">
+         aligns with the workspace query strip (baseline 2); the tree
+         mirrors typed queries into the input; Esc clears (from either
+         surface) -->
+    <div class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border px-2">
       <Search class="size-3 shrink-0 text-muted-foreground" />
       <input
         ref="searchInput"
