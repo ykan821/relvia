@@ -11,7 +11,8 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiWindow from '@/components/ui/UiWindow.vue'
 import Grid from '@/components/grid/Grid.vue'
 import { useGridInstance } from '@/components/grid/controller'
-import { columnWidth, ROW_HEIGHT } from '@/components/grid/columnSizing'
+import { columnWidth } from '@/components/grid/columnSizing'
+import { densityRowHeight } from '@/lib/appearance'
 import { errorMessage } from '@/lib/errors'
 import { toSqlLiteral } from './whereParser'
 import { executeQuery, type QueryResult } from '@/api/query'
@@ -79,7 +80,7 @@ const windowClass = computed(() => {
   if (!data) return 'w-[min(680px,92vw)] h-[280px]'
   const columnsWidth = data.columns.reduce((sum, column) => sum + columnWidth(column), 0)
   return `w-[min(${Math.max(columnsWidth + 16, 680)}px,92vw)] h-[min(${Math.max(
-    CHROME_HEIGHT + data.rows.length * ROW_HEIGHT,
+    CHROME_HEIGHT + data.rows.length * densityRowHeight.value,
     280,
   )}px,80vh)]`
 })

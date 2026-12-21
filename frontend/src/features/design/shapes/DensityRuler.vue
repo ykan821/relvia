@@ -12,11 +12,11 @@ const typeSteps = [
 ]
 
 const heightSteps = [
-  { class: 'h-6', px: '24px', use: 'status footer, micro surfaces (overlay inputs, find strip)' },
+  { class: 'h-6', px: '24px', use: 'status footer, micro surfaces (overlay inputs)' },
   { class: 'h-(--chrome-control)', px: '26px', use: 'controls inside a chrome row (buttons, inputs, sub-tabs)' },
   { class: 'h-7', px: '28px', use: 'data rows at standard density (24/28/32 by setting), panel heads' },
   { class: 'h-(--chrome-menu)', px: '30px', use: 'menu bar' },
-  { class: 'h-(--chrome-row)', px: '34px', use: 'middle chrome rows: tab strip, query strip, verb bar, panel title/search' },
+  { class: 'h-(--chrome-row)', px: '34px', use: 'middle chrome rows: tab strip, query strip, find strip, verb bar, panel title/search' },
   { class: 'h-9', px: '36px', use: 'dialog and window headers' },
 ]
 

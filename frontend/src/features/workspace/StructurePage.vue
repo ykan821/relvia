@@ -56,7 +56,7 @@ import IndexPartsOverlay from './IndexPartsOverlay.vue'
 import ForeignKeyPartsOverlay from './ForeignKeyPartsOverlay.vue'
 import StructureAttributeForm from './StructureAttributeForm.vue'
 import StructureOptionsForm, { type TableOptionStageField } from './StructureOptionsForm.vue'
-import { ROW_HEIGHT } from '@/components/grid/columnSizing'
+import { densityRowHeight } from '@/lib/appearance'
 import {
   INDEX_COLUMN_SPEC,
   INDEX_FIELD_COLUMNS,
@@ -582,7 +582,7 @@ function onGripPointerDown(event: PointerEvent, rowId: number): void {
       viewport.getBoundingClientRect().top,
       viewport.scrollTop,
       edit.draft.value.length,
-      ROW_HEIGHT,
+      densityRowHeight.value,
     )
     withSlotSlide(() => edit.moveRowTo(rowId, target))
   }
