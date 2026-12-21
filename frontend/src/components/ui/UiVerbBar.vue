@@ -26,7 +26,7 @@ const canDiscard = computed(() => props.contract?.canDiscard.value ?? false)
 </script>
 
 <template>
-  <div class="flex shrink-0 items-center gap-2 border-t border-border bg-muted px-2 py-0.5">
+  <div class="flex shrink-0 items-center gap-2 border-t border-border bg-(--head) px-2 py-0.5">
     <slot name="row-verbs" />
     <div v-if="$slots['row-verbs'] && contract" class="h-4 w-px shrink-0 bg-muted-foreground/25" />
     <div v-if="contract" class="flex items-center gap-0.5">

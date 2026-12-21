@@ -243,7 +243,7 @@ function onInputContext(event: MouseEvent): void {
                (Presence on `open`), the outside-press/Esc dismissal and
                the listbox ARIA. -->
           <ComboboxContent
-            class="absolute left-0 top-full z-40 mt-1 w-72 rounded-md border border-border bg-popover/90 p-1 text-2xs shadow-2 backdrop-blur-md"
+            class="absolute left-0 top-full z-40 mt-1 w-72 rounded-md border border-border bg-(--head) p-1 text-2xs shadow-2"
             @pointermove.capture="onListPointerMove"
           >
             <div :class="[OPTION_HEADER_CLASS, 'border-b border-border']">
