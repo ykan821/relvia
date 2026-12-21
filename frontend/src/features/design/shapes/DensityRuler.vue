@@ -12,10 +12,12 @@ const typeSteps = [
 ]
 
 const heightSteps = [
-  { class: 'h-5', px: '20px', use: 'panel tab strip' },
-  { class: 'h-6', px: '24px', use: 'sub-chrome (context bar)' },
-  { class: 'h-7', px: '28px', use: 'chrome bars, table rows, menu rows' },
-  { class: 'h-9', px: '36px', use: 'dialog headers' },
+  { class: 'h-6', px: '24px', use: 'status footer, micro surfaces (overlay inputs, find strip)' },
+  { class: 'h-(--chrome-control)', px: '26px', use: 'controls inside a chrome row (buttons, inputs, sub-tabs)' },
+  { class: 'h-7', px: '28px', use: 'data rows (ROW_HEIGHT, px-locked), panel heads' },
+  { class: 'h-(--chrome-menu)', px: '30px', use: 'menu bar' },
+  { class: 'h-(--chrome-row)', px: '34px', use: 'middle chrome rows: tab strip, query strip, verb bar, panel title/search' },
+  { class: 'h-9', px: '36px', use: 'dialog and window headers' },
 ]
 
 const rows = [
@@ -30,8 +32,9 @@ const rows = [
     <h1 class="mb-1 text-lg font-semibold">Density scale</h1>
     <p class="mb-6 max-w-2xl text-xs text-muted-foreground">
       The whole app draws from these steps — a surface picks a step, it never
-      invents one. Chrome bars and data rows share h-7 (28px), which is why the
-      grid and its bars read as one block.
+      invents one. Chrome rows are rem-based and tiered (menu 30px, middle
+      chrome 34px, controls 26px, status footer 24px); data rows stay locked
+      at 28px in px, so chrome and data intentionally scale apart.
     </p>
 
     <h2 class="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
@@ -55,7 +58,7 @@ const rows = [
     </h2>
     <div class="mb-6 max-w-2xl space-y-1">
       <div v-for="step in heightSteps" :key="step.class" class="flex items-center gap-3">
-        <div class="flex h-7 w-64 items-center">
+        <div class="flex h-9 w-64 items-center">
           <div :class="step.class" class="flex w-full items-center rounded border border-border bg-card px-2 font-mono text-3xs text-muted-foreground">
             row content
           </div>
@@ -70,8 +73,8 @@ const rows = [
       Working surfaces at real size
     </h2>
     <div class="max-w-2xl overflow-hidden rounded border border-border">
-      <div class="h-7 border-b border-border bg-muted/50 px-2 font-mono text-2xs font-semibold leading-7">
-        chrome bar · text-2xs · h-7
+      <div class="flex h-(--chrome-row) items-center border-b border-border bg-(--head) px-2 font-mono text-2xs font-semibold">
+        chrome row · text-2xs · --chrome-row
       </div>
       <div v-for="(row, index) in rows" :key="index" class="flex h-7 items-center border-b border-border/25 px-2 font-mono text-2xs last:border-0">
         <span class="w-64">{{ row.sql || row.cell }}</span>

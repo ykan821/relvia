@@ -61,7 +61,7 @@ const emptyNotes = [
   >
     <DocSection title="Resting">
       <div class="flex max-w-md flex-col border border-border bg-background">
-        <div class="flex h-7 shrink-0 items-center gap-1.5 px-2">
+        <div class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border px-2">
           <Search class="size-3 shrink-0 text-muted-foreground" />
           <div class="h-full min-w-0 flex-1 text-2xs leading-6 text-muted-foreground/60">Search</div>
           <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
@@ -214,7 +214,7 @@ const emptyNotes = [
 
     <DocSection title="Loading">
       <div class="flex max-w-md flex-col border border-border bg-background">
-        <div class="flex h-7 shrink-0 items-center gap-1.5 px-2">
+        <div class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border px-2">
           <Search class="size-3 shrink-0 text-muted-foreground" />
           <div class="h-full min-w-0 flex-1 text-2xs leading-6 text-muted-foreground/60">Search</div>
           <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
@@ -315,7 +315,7 @@ const emptyNotes = [
 
     <DocSection title="Searching">
       <div class="flex max-w-md flex-col border border-border bg-background">
-        <div class="flex h-7 shrink-0 items-center gap-1.5 px-2">
+        <div class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border px-2">
           <Search class="size-3 shrink-0 text-muted-foreground" />
           <div class="h-full min-w-0 flex-1 text-2xs leading-6 text-foreground">use</div>
           <span class="shrink-0 text-3xs tabular-nums text-muted-foreground">0/1</span>
@@ -390,7 +390,7 @@ const emptyNotes = [
 
     <DocSection title="Empty result">
       <div class="flex max-w-md flex-col border border-border bg-background">
-        <div class="flex h-7 shrink-0 items-center gap-1.5 px-2">
+        <div class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border px-2">
           <Search class="size-3 shrink-0 text-muted-foreground" />
           <div class="h-full min-w-0 flex-1 text-2xs leading-6 text-foreground">zzz</div>
           <span class="shrink-0 text-3xs tabular-nums text-muted-foreground">0/0</span>

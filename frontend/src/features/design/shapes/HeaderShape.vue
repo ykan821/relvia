@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * Top-bar form: one h-7 strip of data-driven menus and nothing else —
- * no trailing icon buttons (settings lives in the Tools menu), no
- * duplicate entries across menus, theme quick-switch in View. The
- * strip is the Menubar primitive (the real top bar's own grammar).
+ * Top-bar form: one --chrome-menu (30px) strip of data-driven menus —
+ * trailing chrome holds only the object-details toggle, settings lives
+ * in the Tools menu, no duplicate entries across menus, theme
+ * quick-switch in View. The strip is the Menubar primitive (the real
+ * top bar's own grammar).
  */
 import { computed } from 'vue'
 import {
@@ -45,7 +46,7 @@ const menus = computed<Entry[][]>(() => [
 const titles = ['File', 'View', 'Tools', 'Help']
 
 const notes = [
-  'One strip, h-7, menus only — global actions live inside menus, never as trailing icons',
+  'One strip, --chrome-menu (30px), menus only — the lone trailing icon is the object-details toggle; global actions live inside menus',
   'Settings entry: Tools menu with Ctrl+, (Windows desktop convention); no gear button',
   'Theme quick-switch stays in View (high-frequency); the settings page holds the full set',
   'Every entry appears in exactly one menu; Export is a File concern, not a Tools one',
@@ -62,7 +63,7 @@ const notes = [
     <!-- proposed strip, rendered at real size on a card -->
     <div class="overflow-hidden rounded border border-border">
       <MenubarRoot
-        class="flex h-7 items-center gap-0.5 border-b border-border bg-background px-1 text-2xs"
+        class="flex h-(--chrome-menu) items-center gap-0.5 border-b border-seam bg-background px-1 text-2xs"
       >
         <MenubarMenu v-for="(title, index) in titles" :key="title">
           <MenubarTrigger
@@ -92,7 +93,7 @@ const notes = [
           </MenubarPortal>
         </MenubarMenu>
         <span class="flex-1" />
-        <!-- nothing else: the strip ends where the menus end -->
+        <!-- the real bar's trailing slot holds the object-details toggle -->
       </MenubarRoot>
       <div class="h-24 bg-card/50" />
     </div>

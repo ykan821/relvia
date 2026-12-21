@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
  * Tab reference: two levels of tab grammar. The primary strip navigates
- * workspace objects — cards fused with the content card below (the
- * droplet feet bridge strip and card). Inline selectors switch
- * snapshots inside a panel — flat pills that stay visibly lighter.
- * Sub-grammar shared by both: mono labels, hover foreground/5, close
- * reveals in place (opacity, never reflow).
+ * workspace objects — segmented cells on a seamed strip, the active
+ * one marked by bg-card, font-medium and a 2px primary underline.
+ * Inline selectors switch snapshots inside a panel — flat pills that
+ * stay visibly lighter. Sub-grammar shared by both: hover foreground/5,
+ * close reveals in place (opacity, never reflow).
  */
 import { ref } from 'vue'
 import { Network, SquareCode, X } from 'lucide-vue-next'
@@ -28,42 +28,55 @@ const runs = [
 </script>
 
 <template>
-  <DocShell name="Tab" purpose="Two levels of tab grammar: object navigation (fused card tabs) vs panel-internal switching (flat pills).">
+  <DocShell name="Tab" purpose="Two levels of tab grammar: object navigation (segmented strip tabs) vs panel-internal switching (flat pills).">
     <DocSection title="Primary strip (object tabs)">
       <div class="max-w-2xl overflow-hidden rounded border border-border">
-        <div class="scrollbar-none relative flex h-7 items-center gap-0.5 border-b border-border bg-muted/40 px-1">
-          <button
-            v-for="tab in primary"
-            :key="tab.id"
-            class="group relative flex shrink-0 cursor-pointer items-center gap-1 rounded-t px-2 py-1 font-mono text-2xs"
-            :class="[
-              tab.id === activePrimary
-                ? 'z-10 bg-card text-foreground shadow-1 tab-feet'
-                : 'text-muted-foreground hover:bg-foreground/5',
-              tab.busy ? 'tab-busy' : '',
-            ]"
-            @click="activePrimary = tab.id"
-          >
-            <SquareCode v-if="tab.kind === 'query'" class="size-2.5 shrink-0 text-primary" />
-            <Network v-else-if="tab.kind === 'canvas'" class="size-2.5 shrink-0 text-primary" />
-            {{ tab.label }}
-            <!-- dirty dot: staged edits live in this tab's buffer -->
-            <span v-if="tab.dirty" class="size-1 shrink-0 rounded-full bg-primary" />
-            <span class="rounded p-0.5 opacity-0 hover:bg-foreground/5 group-hover:opacity-100">
-              <X class="size-2.5" />
-            </span>
-          </button>
+        <div class="flex h-(--chrome-row) items-center bg-(--head)">
+          <div class="scrollbar-none flex h-full min-w-0 flex-1 items-stretch overflow-x-auto">
+            <button
+              v-for="tab in primary"
+              :key="tab.id"
+              class="group relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r border-border pl-3 pr-2 text-tree"
+              :class="[
+                tab.id === activePrimary
+                  ? 'tab-active z-10 bg-card font-medium text-foreground'
+                  : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
+                tab.busy ? 'tab-busy' : '',
+              ]"
+              @click="activePrimary = tab.id"
+            >
+              <SquareCode v-if="tab.kind === 'query'" class="size-3 shrink-0 text-muted-foreground" />
+              <Network v-else-if="tab.kind === 'canvas'" class="size-3 shrink-0 text-muted-foreground" />
+              {{ tab.label }}
+              <!-- dirty dot shares the close slot: dot while edits
+                   wait, close X on hover -->
+              <span class="flex size-4 shrink-0 items-center justify-center rounded hover:bg-foreground/5">
+                <span v-if="tab.dirty" class="size-1.5 rounded-full bg-success group-hover:hidden" />
+                <X
+                  class="size-2.5"
+                  :class="
+                    tab.dirty
+                      ? 'hidden group-hover:block'
+                      : tab.id === activePrimary
+                        ? 'opacity-60 group-hover:opacity-100'
+                        : 'opacity-0 group-hover:opacity-100'
+                  "
+                />
+              </span>
+            </button>
+          </div>
         </div>
         <div class="h-20 bg-card/50" />
       </div>
       <template #notes>
-        The active tab fuses with the content card: bg-card + shadow-1,
-        no border, no indicator line — the 4px concave droplet feet
-        (tab-feet) bridge strip and card. Inactive tabs are transparent
-        text. Strip: h-7 on bg-muted/40, wheel scrolls, drag reorders
-        (the workspace wires those). The dirty dot marks staged edits;
-        a running tab takes tab-busy. Mirrors WorkspaceMain's strip —
-        keep the two in step when the grammar changes.
+        The active tab is a segmented cell: bg-card, font-medium, and a
+        2px primary line along the strip's bottom edge (tab-active);
+        cells divide by border-r. Inactive tabs are muted text. Strip:
+        --chrome-row on --head with a bottom seam, wheel scrolls, drag
+        reorders (the workspace wires those). The dirty dot shares the
+        close slot — dot while edits wait, close X on hover; a running
+        tab takes tab-busy. The All-Tabs dropdown lists every tab.
+        Mirrors WorkspaceMain's strip — keep the two in step.
       </template>
     </DocSection>
 
