@@ -243,11 +243,11 @@ onMounted(() => void relationsStore.loadEdges())
           :key="`${dockContext.connectionId}:${dockContext.schema}.${dockContext.table}`"
           class="flex min-h-0 flex-1 flex-col"
         >
-          <div class="flex h-7 shrink-0 items-center gap-1 border-b border-border px-1">
+          <div class="flex h-(--chrome-row) shrink-0 items-center gap-1 border-b border-border px-1">
             <button
               v-for="view in dockViews"
               :key="view"
-              class="flex h-5 cursor-pointer items-center rounded px-2 text-2xs"
+              class="flex h-(--chrome-control) cursor-pointer items-center rounded px-2 text-2xs"
               :class="
                 workspace.dockView === view
                   ? 'bg-accent text-foreground'
@@ -345,7 +345,7 @@ onMounted(() => void relationsStore.loadEdges())
          active tab's SQL/status readout and right-aligned runtime
          readouts. -->
     <footer
-      class="flex h-7 shrink-0 items-center border-t border-seam bg-background font-mono text-2xs text-muted-foreground"
+      class="flex h-6 shrink-0 items-center border-t border-seam bg-background font-mono text-2xs text-muted-foreground"
     >
       <div
         aria-hidden="true"

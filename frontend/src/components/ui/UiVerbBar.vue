@@ -26,12 +26,12 @@ const canDiscard = computed(() => props.contract?.canDiscard.value ?? false)
 </script>
 
 <template>
-  <div class="flex shrink-0 items-center gap-2 border-t border-border bg-(--head) px-2 py-0.5">
+  <div class="flex h-(--chrome-row) shrink-0 items-center gap-2 border-t border-border bg-(--head) px-2">
     <slot name="row-verbs" />
     <div v-if="$slots['row-verbs'] && contract" class="h-4 w-px shrink-0 bg-muted-foreground/25" />
     <div v-if="contract" class="flex items-center gap-0.5">
       <UiButton
-        class="h-6"
+        class="h-(--chrome-control)"
         :variant="pending > 0 ? 'primary' : 'ghost'"
         size="sm"
         :loading="applying"
@@ -45,7 +45,7 @@ const canDiscard = computed(() => props.contract?.canDiscard.value ?? false)
         v-if="applying"
         variant="ghost"
         size="sm"
-        class="h-6 text-error-text"
+        class="h-(--chrome-control) text-error-text"
         @click="contract?.stop()"
       >
         <CircleStop class="size-3" />
@@ -55,7 +55,7 @@ const canDiscard = computed(() => props.contract?.canDiscard.value ?? false)
         v-else
         variant="ghost"
         size="sm"
-        class="h-6"
+        class="h-(--chrome-control)"
         :class="pending > 0 ? 'text-error-text' : ''"
         :disabled="!canDiscard"
         @click="contract?.discard()"

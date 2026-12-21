@@ -300,7 +300,7 @@ const verbBarContract: EditSessionContract = {
       </h2>
       <UiVerbBar :contract="verbBarContract">
         <template #row-verbs>
-          <UiButton variant="ghost" size="sm" class="h-6">
+          <UiButton variant="ghost" size="sm" class="h-(--chrome-control)">
             <TableIcon class="size-3" />
             row verb
           </UiButton>

@@ -622,8 +622,8 @@ function onFilterRun(text: string): void {
   })
 }
 
-// The run/clear buttons live in the action row but drive the filter
-// bar's internal draft through its exposed handles.
+// The run button lives beside the field in the query strip and drives
+// the filter bar's internal draft through its exposed handle.
 const filterBarEl = ref<InstanceType<typeof FilterBar> | null>(null)
 
 // Tab-strip mirror: this tab's busy/dirty status lives in the store so
@@ -1261,11 +1261,14 @@ onMounted(async () => {
 
 <template>
   <div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-card">
-    <!-- filter row: the field alone; every action lives in the row
-         right below it (Navicat placement — the completion popup may
-         cover that row briefly, which is fine: acting on the buttons
-         implies the popup is closed) -->
-    <div class="flex shrink-0 items-center border-b border-border">
+    <!-- query strip: WHERE filter and table-level actions share one row
+         (filter -> Run/Stop -> hairline -> Columns -> Export). Avoids
+         overflow-x clipping so the completion popover clears the strip
+         freely; only the Run/Stop button lifts above the busy overlay so
+         the WHERE field stays covered while loading. -->
+    <div
+      class="flex h-(--chrome-row) shrink-0 items-center gap-2 border-b border-border bg-card px-2"
+    >
       <FilterBar
         ref="filterBarEl"
         class="min-w-0 flex-1"
@@ -1274,50 +1277,36 @@ onMounted(async () => {
         :relation-columns="fkColumns"
         @run="onFilterRun"
       />
-    </div>
 
-    <!-- action row: four groups in workflow order — query (fetch),
-         view (adjust the result set), edit (the staged buffer),
-         export (data leaving the app) — all left-aligned; a narrow
-         window scrolls the row from the right end. The separators
-         carry the grouping: query|view is whitespace (filter side vs
-         data side), hairlines subdivide the data-side verbs. New
-         buttons join a group; selection-scoped verbs stay in context
-         menus. Every item holds its size — nothing appears on demand -->
-    <div
-      class="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-border bg-muted px-2 py-0.5"
-      :class="loading ? 'relative z-30' : ''"
-    >
       <!-- query group: Run is the tab's primary action; a load slow
            enough to wonder about (the busy-paint grace) swaps it in
            place for Stop (one node, patched in place) — a fast load
            never flashes the swap, and a click inside the grace window
-           just re-runs (the newer query supersedes). The row is the
-           only stop entry, the busy overlay stays read-only -->
-      <div class="flex items-center gap-0.5">
-        <UiButton
-          variant="primary"
-          size="sm"
-          class="h-6"
-          @click="stopPaint ? cancelLoad() : filterBarEl?.run()"
-        >
-          <component :is="stopPaint ? CircleStop : Play" class="size-3" />
-          {{ stopPaint ? t('workspace.stop') : t('filter.run') }}
-        </UiButton>
-      </div>
+           just re-runs (the newer query supersedes). Only this button
+           lifts to z-30 during loading; the busy overlay stays read-only -->
+      <UiButton
+        variant="primary"
+        size="sm"
+        class="h-(--chrome-control)"
+        :class="loading ? 'relative z-30' : ''"
+        @click="stopPaint ? cancelLoad() : filterBarEl?.run()"
+      >
+        <component :is="stopPaint ? CircleStop : Play" class="size-3" />
+        {{ stopPaint ? t('workspace.stop') : t('filter.run') }}
+      </UiButton>
 
-      <!-- view group: Run also doubles as refresh — with unchanged
-           text it simply refetches, so the row carries no separate
-           reload verb -->
-      <div class="flex items-center gap-0.5">
+      <div class="h-4 w-px shrink-0 bg-border" />
+
+      <!-- view and export actions: every button holds its size so nothing
+           shifts on demand -->
+      <div class="flex shrink-0 items-center gap-1">
         <!-- columns: always present, disabled without a result —
              appearing on demand would shift the row. Open state shows
-             on the button; a hidden-count badge keeps hidden columns
-             from being forgotten -->
+             on the button -->
         <UiButton
           variant="ghost"
           size="sm"
-          class="h-6"
+          class="h-(--chrome-control)"
           :class="columnsPanel ? 'bg-foreground/5 text-foreground' : ''"
           :disabled="!result"
           @click="onColumnsClick"
@@ -1325,18 +1314,14 @@ onMounted(async () => {
           <Columns3 class="size-3" />
           {{ t('toolbar.columns') }}
         </UiButton>
-      </div>
 
-      <div class="h-4 w-px shrink-0 bg-border" />
-
-      <!-- export: data leaving the app, not a view toggle on the
-           result set. The button opens the export window directly —
-           format and options live in the window, not in a menu. -->
-      <div class="flex items-center gap-0.5">
+        <!-- export: data leaving the app, not a view toggle on the
+             result set. The button opens the export window directly —
+             format and options live in the window, not in a menu. -->
         <UiButton
           variant="ghost"
           size="sm"
-          class="h-6"
+          class="h-(--chrome-control)"
           :disabled="loading"
           @click="openExportWizard"
         >
@@ -1426,12 +1411,11 @@ onMounted(async () => {
 
     <!-- the data verb bar: every verb that acts on this table's data,
          one place, at the grid's foot — add and remove rows, commit
-         the edits channel, drop everything staged. Styled after the
-         action row above (same container rhythm, same button form,
-         same grouping: row verbs | commit verbs); the staged counts
-         sit beside their verbs, and the result's stats and pager
-         sit at the right — a read-only table's bar carries the view
-         line alone. -->
+         the edits channel, drop everything staged. Shares the query
+         strip's chrome rhythm and control height (grouping: row verbs |
+         commit verbs); the staged counts sit beside their verbs, and the
+         result's stats and pager sit at the right — a read-only table's
+         bar carries the view line alone. -->
     <!-- the write verb bar: the row verbs and the commit group live
          on the shared bar (the structure tab's bar — one grammar); the
          counts' breakdown and the view line (stats, pager) are this
@@ -1445,7 +1429,7 @@ onMounted(async () => {
         <UiButton
           variant="ghost"
           size="sm"
-          class="h-6"
+          class="h-(--chrome-control)"
           :disabled="loading || applyBusy"
           @click="onAddRow"
         >
@@ -1455,7 +1439,7 @@ onMounted(async () => {
         <UiButton
           variant="ghost"
           size="sm"
-          class="h-6"
+          class="h-(--chrome-control)"
           :title="t('edit.deleteSelected')"
           :disabled="!editable || loading || applyBusy || !hasSelectedRows"
           @click="onDeleteSelectedRows"
@@ -1474,7 +1458,7 @@ onMounted(async () => {
         <UiButton
           variant="ghost"
           size="sm"
-          class="h-6"
+          class="h-(--chrome-control)"
           :pressed="workspace.valueEditorOpen"
           :disabled="loading || applyBusy"
           @click="workspace.pressValueEditor()"
@@ -1547,10 +1531,10 @@ onMounted(async () => {
 
     <!-- busy overlay: covers the whole tab (filter bar included — no
          re-running mid-query), not just the grid — any long task in
-         this tab can raise it. The action row sits above it (z-30):
-         Stop is the one enabled button there, every query verb is
-         disabled while loading. The apply overlay below covers the
-         row too — a transaction owns the tab exclusively -->
+         this tab can raise it. Only the Run/Stop button in the query
+         strip lifts above it (z-30); every other query verb stays behind
+         the overlay while loading. The apply overlay below covers the
+         strip too — a transaction owns the tab exclusively -->
     <UiOverlay v-if="loadingPaint">
       <Loader2 class="size-4 animate-spin text-muted-foreground" />
       <span class="ml-2 text-xs text-muted-foreground">

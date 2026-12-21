@@ -5,8 +5,9 @@
  * shell panels). A 1px seam line sits flush at the content edge (`end`
  * = right edge vertical / top edge horizontal; `start` mirrors to the
  * left edge for right-side docks). `seamInset` starts vertical seams
- * below the 28px tab strip so the outer shell flows uninterrupted across
- * top corners while hovering still highlights the full handle height.
+ * below the tab strip (--chrome-row) so the outer shell flows
+ * uninterrupted across top corners while hovering still highlights the
+ * full handle height.
  */
 withDefaults(
   defineProps<{
@@ -36,7 +37,7 @@ withDefaults(
       :class="
         direction === 'col'
           ? [
-              seamInset ? 'top-7 bottom-0 group-hover:top-0' : 'inset-y-0',
+              seamInset ? 'top-(--chrome-row) bottom-0 group-hover:top-0' : 'inset-y-0',
               align === 'start' ? 'left-0 w-px group-hover:w-full' : 'right-0 w-px group-hover:w-full',
             ]
           : 'inset-x-0 top-0 h-px group-hover:h-full'

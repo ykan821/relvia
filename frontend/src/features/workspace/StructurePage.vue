@@ -1714,14 +1714,14 @@ const planErrorTab = computed(() =>
            contents swap -->
       <TabsRoot v-model="activeTab" activation-mode="manual">
         <TabsList
-          class="flex h-7 shrink-0 items-center gap-1 border-b border-border bg-muted px-2"
+          class="flex h-(--chrome-row) shrink-0 items-center gap-1 border-b border-border bg-(--head) px-2"
           :class="edit.applying.value ? 'pointer-events-none' : ''"
         >
           <TabsTrigger
             v-for="tab in tabs"
             :key="tab"
             :value="tab"
-            class="relative flex h-5 cursor-pointer items-center rounded px-2 text-2xs text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground data-[state=active]:bg-accent data-[state=active]:text-foreground"
+            class="relative flex h-(--chrome-control) cursor-pointer items-center rounded px-2 text-2xs text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground data-[state=active]:bg-accent data-[state=active]:text-foreground"
           >
             <span
               v-if="planErrorTab === tab"
@@ -1878,7 +1878,7 @@ const planErrorTab = computed(() =>
           <UiButton
             variant="ghost"
             size="sm"
-            class="h-6"
+            class="h-(--chrome-control)"
             :disabled="editLocked"
             @click="activeRowVerbs.addRow"
           >
@@ -1888,7 +1888,7 @@ const planErrorTab = computed(() =>
           <UiButton
             variant="ghost"
             size="sm"
-            class="h-6"
+            class="h-(--chrome-control)"
             :title="t('edit.deleteSelected')"
             :disabled="editLocked || !activeRowVerbs.hasSelectedRows"
             @click="activeRowVerbs.deleteSelected"
@@ -1907,7 +1907,7 @@ const planErrorTab = computed(() =>
           <UiButton
             variant="ghost"
             size="sm"
-            class="h-6"
+            class="h-(--chrome-control)"
             :pressed="workspace.valueEditorOpen"
             :disabled="editLocked"
             @click="workspace.pressValueEditor()"

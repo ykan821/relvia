@@ -55,6 +55,19 @@
      chrome reads apart from data without a heavier border. Derived
      from the card, so theme packs carry it. */
   --head: color-mix(in srgb, var(--card), var(--muted-foreground) 5%);
+  /* Rhythm: chrome heights are rem-based so UI scale adjusts them
+     together while data rows stay locked in px. --chrome-height tracks
+     the density baseline (1.75rem = 28px at 100%); middle chrome bands
+     (tab strip, query strip, edit verb bar, sidebar search, query
+     context bar, structure and inspector sub-tabs) add 0.375rem (6px)
+     for 2.125rem (34px), while controls inside those bands step
+     0.125rem (2px) below for 1.625rem (26px) — a 4px top/bottom inset.
+     The menu bar (1.875rem / 30px) and status footer (1.5rem / 24px)
+     stay fixed. */
+  --chrome-height: 1.75rem;
+  --chrome-row: calc(var(--chrome-height) + 0.375rem);
+  --chrome-control: calc(var(--chrome-height) - 0.125rem);
+  --chrome-menu: 1.875rem;
   /* Object icons (tree): type annotations carrying one literal color
      per object kind — table green, database gold, view purple. Dark
      ships its own designed literals at the same hues, lifted for the

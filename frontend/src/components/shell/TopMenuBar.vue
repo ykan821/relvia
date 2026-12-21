@@ -36,7 +36,7 @@ function run(action: MenuAction): void {
 </script>
 
 <template>
-  <MenubarRoot class="flex h-7 shrink-0 items-center gap-0.5 bg-background px-1 text-2xs">
+  <MenubarRoot class="flex h-(--chrome-menu) shrink-0 items-center gap-0.5 bg-background px-1 text-2xs">
     <MenubarMenu v-for="menu in menus" :key="menu.key">
       <MenubarTrigger
         class="cursor-pointer rounded px-2 py-0.5 outline-none data-[highlighted]:bg-foreground/5 data-[state=open]:bg-accent"

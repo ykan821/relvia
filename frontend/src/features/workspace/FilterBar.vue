@@ -12,12 +12,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { KeyRound, Link2 } from 'lucide-vue-next'
 import { ComboboxContent, ComboboxInput, ComboboxItem, ComboboxRoot } from 'reka-ui'
-import {
-  highlightSpans,
-  validateWhere,
-  type HighlightSpan,
-  type ParseFailure,
-} from './whereParser'
+import { highlightSpans, validateWhere, type HighlightSpan, type ParseFailure } from './whereParser'
 import type { ColumnMeta } from '@/api/metadata'
 import UiEditMenu from '@/components/ui/UiEditMenu.vue'
 import { OPTION_HEADER_CLASS, OPTION_ROW_CLASS, useListHoverGuard } from '@/components/ui/optionRow'
@@ -142,7 +137,7 @@ watch(
   },
 )
 
-// The run button lives in the action row below the field; it drives
+// The run button lives beside the field in the query strip; it drives
 // the draft through this handle instead of leaking it out.
 defineExpose({ run })
 
@@ -192,107 +187,115 @@ function onInputContext(event: MouseEvent): void {
 </script>
 
 <template>
-  <div class="flex min-h-7 items-center gap-2 px-2 py-1">
-    <div class="min-w-0 flex-1">
-      <div class="relative">
-        <ComboboxRoot
-          :open="active"
-          ignore-filter
-          loop
-          :reset-search-term-on-blur="false"
-          :reset-search-term-on-select="false"
-          @update:open="onRootOpenChange"
-          @highlight="onHighlight"
-          @keydown.capture="onBeforeInputKeys"
-          @pointerleave="onWalkLeave"
+  <div class="min-w-0 flex-1">
+    <div class="relative">
+      <ComboboxRoot
+        :open="active"
+        ignore-filter
+        loop
+        :reset-search-term-on-blur="false"
+        :reset-search-term-on-select="false"
+        @update:open="onRootOpenChange"
+        @highlight="onHighlight"
+        @keydown.capture="onBeforeInputKeys"
+        @pointerleave="onWalkLeave"
+      >
+        <div
+          class="relative flex h-(--chrome-control) min-w-0 flex-1 items-center rounded border border-border bg-card px-1.5 focus-within:border-ring"
         >
-          <div class="relative flex min-h-7 min-w-0 flex-1 items-center rounded border border-border bg-card px-1.5 py-0.5 focus-within:border-ring">
-            <ComboboxInput v-model="draft" as-child>
-              <input
-                ref="inputEl"
-                class="h-6 min-w-0 flex-1 bg-transparent font-mono text-xs caret-foreground outline-none selection:bg-primary/30"
-                :class="composing ? 'text-foreground' : 'text-transparent'"
-                spellcheck="false"
-                @keydown="onKeydown"
-                @input="onCaret"
-                @click="onCaret"
-                @focus="onFocus"
-                @scroll="syncBackdropScroll"
-                @compositionstart="composing = true"
-                @compositionend="composing = false"
-                @contextmenu.prevent.stop="onInputContext"
-              />
-            </ComboboxInput>
-            <!-- colored backdrop: mirrors the input's font and padding so
+          <ComboboxInput v-model="draft" as-child>
+            <input
+              ref="inputEl"
+              class="h-full min-w-0 flex-1 bg-transparent font-mono text-xs caret-foreground outline-none selection:bg-primary/30"
+              :class="composing ? 'text-foreground' : 'text-transparent'"
+              spellcheck="false"
+              @keydown="onKeydown"
+              @input="onCaret"
+              @click="onCaret"
+              @focus="onFocus"
+              @scroll="syncBackdropScroll"
+              @compositionstart="composing = true"
+              @compositionend="composing = false"
+              @contextmenu.prevent.stop="onInputContext"
+            />
+          </ComboboxInput>
+          <!-- colored backdrop: mirrors the input's font and padding so
                  the mono glyphs align; hidden during IME composition. -->
-            <div
-              v-if="!composing && draft !== ''"
-              ref="backdropEl"
-              aria-hidden="true"
-              class="pointer-events-none absolute inset-y-0 left-1.5 right-1.5 flex items-center overflow-hidden font-mono text-xs whitespace-pre"
+          <div
+            v-if="!composing && draft !== ''"
+            ref="backdropEl"
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-y-0 right-1.5 left-1.5 flex items-center overflow-hidden font-mono text-xs whitespace-pre"
+          >
+            <span
+              v-for="(span, index) in highlightSegments"
+              :key="index"
+              :class="spanClass(span)"
+              >{{ span.text }}</span
             >
-              <span v-for="(span, index) in highlightSegments" :key="index" :class="spanClass(span)">{{ span.text }}</span>
-            </div>
-
-            <!-- run + clear sit in the action row below the field -->
           </div>
 
-          <!-- completion popup: anchored below the field; it may cover the
-               action row for a moment — acting on those buttons implies
-               this popup is already closed. The primitive owns the mount
-               (Presence on `open`), the outside-press/Esc dismissal and
-               the listbox ARIA. -->
-          <ComboboxContent
-            class="absolute left-0 top-full z-40 mt-1 w-72 rounded-md border border-border bg-(--head) p-1 text-2xs shadow-2"
-            @pointermove.capture="onListPointerMove"
-          >
-            <div :class="[OPTION_HEADER_CLASS, 'border-b border-border']">
-              {{ t(session.afterColumn ? 'filter.operatorHeader' : 'filter.fieldHeader') }}
-            </div>
-            <div class="max-h-56 overflow-auto">
-              <!-- operator items (after a known column); the press keeps
+          <!-- run sits beside this field in the host query strip -->
+        </div>
+
+        <!-- completion popup: anchored below the field; the primitive
+               owns the mount (Presence on `open`), the outside-press/Esc
+               dismissal and the listbox ARIA. -->
+        <ComboboxContent
+          class="absolute top-full left-0 z-40 mt-1 w-72 rounded-md border border-border bg-(--head) p-1 text-2xs shadow-2"
+          @pointermove.capture="onListPointerMove"
+        >
+          <div :class="[OPTION_HEADER_CLASS, 'border-b border-border']">
+            {{ t(session.afterColumn ? 'filter.operatorHeader' : 'filter.fieldHeader') }}
+          </div>
+          <div class="max-h-56 overflow-auto">
+            <!-- operator items (after a known column); the press keeps
                    the input focused (prevent) so the splice parks the
                    caret, not the row -->
-              <template v-if="session.afterColumn">
-                <ComboboxItem
-                  v-for="operator in operatorMatches"
-                  :key="operator.insert"
-                  :value="operator.insert"
-                  :class="OPTION_ROW_CLASS"
-                  @mousedown.left.prevent
-                  @select.prevent="pick(operator.insert, true)"
+            <template v-if="session.afterColumn">
+              <ComboboxItem
+                v-for="operator in operatorMatches"
+                :key="operator.insert"
+                :value="operator.insert"
+                :class="OPTION_ROW_CLASS"
+                @mousedown.left.prevent
+                @select.prevent="pick(operator.insert, true)"
+              >
+                <span class="font-mono font-semibold">{{ operator.insert }}</span>
+                <span class="ml-auto text-3xs text-muted-foreground">{{ t(operator.label) }}</span>
+              </ComboboxItem>
+            </template>
+            <!-- column items -->
+            <template v-else>
+              <ComboboxItem
+                v-for="column in columnMatches"
+                :key="column.name"
+                :value="column.name"
+                :class="OPTION_ROW_CLASS"
+                @mousedown.left.prevent
+                @select.prevent="onColumnSelect($event, column)"
+              >
+                <KeyRound v-if="column.is_primary" class="size-3 shrink-0 text-warning-text" />
+                <Link2
+                  v-else-if="relationSet.has(column.name)"
+                  class="size-3 shrink-0 text-primary"
+                />
+                <span
+                  class="min-w-0 flex-1 truncate font-mono"
+                  :class="column.is_primary ? 'font-semibold' : ''"
+                  :title="column.name"
+                  >{{ column.name }}</span
                 >
-                  <span class="font-mono font-semibold">{{ operator.insert }}</span>
-                  <span class="ml-auto text-3xs text-muted-foreground">{{ t(operator.label) }}</span>
-                </ComboboxItem>
-              </template>
-              <!-- column items -->
-              <template v-else>
-                <ComboboxItem
-                  v-for="column in columnMatches"
-                  :key="column.name"
-                  :value="column.name"
-                  :class="OPTION_ROW_CLASS"
-                  @mousedown.left.prevent
-                  @select.prevent="onColumnSelect($event, column)"
+                <span
+                  class="ml-auto max-w-[40%] shrink-0 truncate font-mono text-3xs text-muted-foreground"
+                  :title="column.type"
+                  >{{ column.type }}</span
                 >
-                  <KeyRound v-if="column.is_primary" class="size-3 shrink-0 text-warning-text" />
-                  <Link2 v-else-if="relationSet.has(column.name)" class="size-3 shrink-0 text-primary" />
-                  <span
-                    class="min-w-0 flex-1 truncate font-mono"
-                    :class="column.is_primary ? 'font-semibold' : ''"
-                    :title="column.name"
-                  >{{ column.name }}</span>
-                  <span
-                    class="ml-auto max-w-[40%] shrink-0 truncate font-mono text-3xs text-muted-foreground"
-                    :title="column.type"
-                  >{{ column.type }}</span>
-                </ComboboxItem>
-              </template>
-            </div>
-          </ComboboxContent>
-        </ComboboxRoot>
-      </div>
+              </ComboboxItem>
+            </template>
+          </div>
+        </ComboboxContent>
+      </ComboboxRoot>
     </div>
 
     <UiEditMenu

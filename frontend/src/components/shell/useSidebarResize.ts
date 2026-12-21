@@ -11,8 +11,8 @@ const MIN_MAIN_WIDTH = 480
 /** The main area keeps this much height above the value editor (the
  *  tab strip plus a screenful of data rows). */
 const MIN_MAIN_HEIGHT = 360
-/** TopMenuBar + status footer, both h-7. */
-const CHROME_HEIGHT = 56
+/** TopMenuBar (30px) + status footer (24px), the fixed chrome rows. */
+const CHROME_HEIGHT = 54
 
 export function useSidebarResize() {
   const workspace = useWorkspaceStore()

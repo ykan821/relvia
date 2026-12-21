@@ -2137,7 +2137,7 @@ function openExportFromMenu(): void {
     <!-- persistent search bar with the panel's three actions beside it:
          the tree mirrors typed queries into the input; Esc clears (from
          either surface) -->
-    <div class="flex h-7 shrink-0 items-center gap-1.5 px-2">
+    <div class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 px-2">
       <Search class="size-3 shrink-0 text-muted-foreground" />
       <input
         ref="searchInput"

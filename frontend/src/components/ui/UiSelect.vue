@@ -121,7 +121,7 @@ function onInnerUpdate(value: string): void {
           variant === 'ghost'
             ? size === '2xs'
               ? 'h-6 justify-start px-1.5 font-mono text-2xs hover:bg-foreground/5'
-              : 'justify-start px-1.5 py-1 text-xs hover:bg-foreground/5'
+              : 'h-(--chrome-control) justify-start px-1.5 text-xs hover:bg-foreground/5'
             : 'justify-between border border-input bg-card focus:border-ring' +
                 (compact
                   ? ' py-0.5 px-2 text-xs'

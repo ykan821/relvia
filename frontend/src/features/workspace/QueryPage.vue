@@ -268,7 +268,7 @@ onMounted(loadContext)
 <template>
   <div ref="shell" class="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
     <!-- execution context -->
-    <div class="flex h-7 shrink-0 items-center gap-1 border-b border-border px-2">
+    <div class="flex h-(--chrome-row) shrink-0 items-center gap-1 border-b border-border px-2">
       <UiSelect
         :model-value="tab.connectionId"
         :options="connectionOptions"
@@ -285,10 +285,10 @@ onMounted(loadContext)
         @update:model-value="onSchemaChange"
       />
       <span class="flex-1" />
-      <UiButton size="sm" :disabled="running || !tab.connectionId || !text.trim()" :title="t('workspace.runAll')" @click="onRunAll">
+      <UiButton size="sm" class="h-(--chrome-control)" :disabled="running || !tab.connectionId || !text.trim()" :title="t('workspace.runAll')" @click="onRunAll">
         <PlaySquare class="size-3" />
       </UiButton>
-      <UiButton variant="primary" size="sm" :disabled="running || !tab.connectionId || !text.trim()" :title="t('workspace.runSelected')" @click="onRunCurrent">
+      <UiButton variant="primary" size="sm" class="h-(--chrome-control)" :disabled="running || !tab.connectionId || !text.trim()" :title="t('workspace.runSelected')" @click="onRunCurrent">
         <Play class="size-3" />
         <span>{{ t('workspace.run') }}</span>
       </UiButton>
