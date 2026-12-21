@@ -697,7 +697,8 @@ function draw(): void {
     const view = plan.view
     const focusRow =
       props.focusedCell?.column === view.index ? (props.focusedCell?.row ?? -1) : -1
-    ctx.textAlign = plan.magnitude ? 'right' : 'left'
+    const columnAlign = plan.magnitude ? 'right' : 'left'
+    ctx.textAlign = columnAlign
     // Anchor at the cell's full x — the pane clip trims the under-pane
     // glyphs exactly as the pane's opaque paint covers them.
     const textX = plan.magnitude ? plan.x + view.width - CELL_PADDING : plan.x + CELL_PADDING
@@ -772,6 +773,10 @@ function draw(): void {
       if (isCurrentHit && hasShownHit) {
         const startX = plan.magnitude ? textX - textWidth(ctx, variant, shown) : textX
         ctx.fillStyle = pal.findHitInk
+        // The slice x is left-anchored (startX + preW): draw with 'left' —
+        // the column's right-align would stamp each slice a width to the
+        // left of its fluorescent fill.
+        ctx.textAlign = 'left'
         let from = 0
         while (true) {
           const hitAt = shownLower.indexOf(findNeedle, from)
@@ -780,6 +785,7 @@ function draw(): void {
           ctx.fillText(shown.slice(hitAt, hitAt + findNeedle.length), startX + preW, y + textBase)
           from = hitAt + findNeedle.length
         }
+        ctx.textAlign = columnAlign
       }
       if (isFindHit) {
         const bw = isCurrentHit ? 2 : 1

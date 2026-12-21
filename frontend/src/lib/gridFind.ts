@@ -1,8 +1,11 @@
 /** Cell search over loaded rows — the find-in-results matcher. A
  *  jump, not a filter: the caller keeps every row and scrolls to
- *  matches. Matching runs on the display text (null reads as its NULL
- *  mirror, objects as their JSON) so what matches is what the grid
- *  shows. */
+ *  matches. Matching runs on the canvas's display contract — the same
+ *  cellDisplay pass with the user's NULL style, binary values as their
+ *  label — so a counted match is a match the grid paints. */
+
+import { binaryLabel, cellDisplay, cellMarks, isBinaryValue } from './cellDisplay'
+import type { NullStyle } from '@/stores/settings'
 
 export interface GridFindMatch {
   row: number
@@ -10,16 +13,10 @@ export interface GridFindMatch {
   column: number
 }
 
-function cellText(value: unknown): string {
-  if (value === null || value === undefined) return 'NULL'
-  if (typeof value === 'object') {
-    try {
-      return JSON.stringify(value) ?? String(value)
-    } catch {
-      return String(value)
-    }
-  }
-  return String(value)
+function cellText(value: unknown, nullStyle: NullStyle): string {
+  const cell = value ?? null
+  if (isBinaryValue(cell)) return binaryLabel(cell)
+  return cellMarks(cellDisplay(cell, nullStyle))
 }
 
 /** Case-insensitive substring matches, in the given column order — the
@@ -29,13 +26,14 @@ export function findGridMatches(
   rows: unknown[][],
   columnOrder: number[],
   query: string,
+  nullStyle: NullStyle,
 ): GridFindMatch[] {
   const needle = query.toLowerCase()
   if (needle === '') return []
   const matches: GridFindMatch[] = []
   rows.forEach((row, rowIndex) => {
     for (const column of columnOrder) {
-      if (cellText(row[column]).toLowerCase().includes(needle)) {
+      if (cellText(row[column], nullStyle).toLowerCase().includes(needle)) {
         matches.push({ row: rowIndex, column })
       }
     }

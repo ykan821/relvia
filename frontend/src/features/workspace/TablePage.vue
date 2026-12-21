@@ -62,6 +62,7 @@ import GridFindStrip from './GridFindStrip.vue'
 import { stageInsertText } from '@/lib/insertColumn'
 import { fetchColumns, type ColumnMeta } from '@/api/metadata'
 import { useWorkspaceStore, type TableTab as TableTabInfo } from '@/stores/workspace'
+import { useSettingsStore } from '@/stores/settings'
 import ColumnPanel from './ColumnPanel.vue'
 import FilterBar from './FilterBar.vue'
 import ForeignKeyRowsWindow from './ForeignKeyRowsWindow.vue'
@@ -83,6 +84,7 @@ const props = defineProps<{ tab: TableTabInfo }>()
 
 const { t } = useI18n()
 const workspace = useWorkspaceStore()
+const settings = useSettingsStore()
 
 const columnsMeta = ref<ColumnMeta[]>([])
 const primaryKey = ref<string | undefined>(undefined)
@@ -761,7 +763,7 @@ const findColumnOrder = computed(() => {
 })
 
 const findMatches = computed(() =>
-  findGridMatches(displayRows.value, findColumnOrder.value, findQuery.value),
+  findGridMatches(displayRows.value, findColumnOrder.value, findQuery.value, settings.nullStyle),
 )
 
 // Typing jumps to the first match immediately (the browser-find behavior);
