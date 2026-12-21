@@ -477,10 +477,10 @@ function onDiscard(): void {
 
 /** After a successful apply, the inserted rows end up where the
  * server's order puts them — reveal the first one found in the
- * reloaded page (scroll + breathe, the column reveal's language).
- * The watcher is component-scoped (a once-watch registered inside
- * the async handler would leak past unmount and could fire on the
- * wrong page); arming is the flag, the next loaded page spends it. */
+ * reloaded page (scroll into view). The watcher is component-scoped
+ * (a once-watch registered inside the async handler would leak past
+ * unmount and could fire on the wrong page); arming is the flag, the
+ * next loaded page spends it. */
 const revealArmed = ref<unknown[] | null>(null)
 
 watch(result, (page) => {
@@ -739,7 +739,7 @@ function onPanelLocate(name: string): void {
 
 // --- the locate strip: find a value in the loaded rows (Ctrl+F while
 // the grid area holds the keyboard) — a jump, not a filter. Every row
-// stays; a match scrolls into view and breathes. ---
+// stays; a match scrolls into view and highlights. ---
 const findOpen = ref(false)
 const findQuery = ref('')
 const findIndex = ref(0)
@@ -1356,6 +1356,18 @@ onMounted(async () => {
       />
 
       <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" @keydown="onGridAreaKeydown">
+        <!-- find-in-results bar: docks above the grid while open (the
+             prototype findbar's form) — transient chrome that takes a
+             chrome row; Esc hands the keyboard back to the grid -->
+        <GridFindStrip
+          :open="findOpen"
+          :query="findQuery"
+          :position="findIndex"
+          :count="findMatches.length"
+          @query="findQuery = $event"
+          @step="stepFind"
+          @close="closeFind"
+        />
         <Grid
           v-if="result"
           ref="dataTableEl"
@@ -1371,6 +1383,8 @@ onMounted(async () => {
           :changed-cells="changedCells"
           :deleted-rows="edit.deletedRows.value"
           :new-row-count="edit.inserts.value.length"
+          :find-query="findOpen ? findQuery : ''"
+          :active-find-cell="findOpen ? (findMatches[findIndex] ?? null) : null"
           :column-comments="columnComments"
           :width-overrides="widthOverrides"
           @update-width-overrides="widthOverrides = $event"
@@ -1394,17 +1408,6 @@ onMounted(async () => {
           mono
           :action-label="t('workspace.retry')"
           @action="guardReload(refresh)"
-        />
-        <!-- the locate strip floats over the grid's top-right corner
-             while open — transient chrome, never a resident bar -->
-        <GridFindStrip
-          :open="findOpen"
-          :query="findQuery"
-          :position="findIndex"
-          :count="findMatches.length"
-          @query="findQuery = $event"
-          @step="stepFind"
-          @close="closeFind"
         />
       </div>
     </div>

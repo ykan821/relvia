@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /**
- * The locate strip (Ctrl+F over the data grid): a transient float, not
- * a filter bar — the grid keeps every row; matches scroll into view
- * and breathe. Dumb UI: the host owns the query, the matches, and the
- * position; this strip only types, counts, and steps.
+ * The find-in-results bar (Ctrl+F over the data grid): docks above the
+ * grid while open — the prototype findbar's form — not a filter; the
+ * grid keeps every row; matches scroll into view and highlight. Dumb UI:
+ * the host owns the query, the matches, and the position; this strip
+ * only types, counts, and steps.
  */
 import { nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronDown, ChevronUp, X } from 'lucide-vue-next'
+import { ChevronDown, ChevronUp, Search, X } from 'lucide-vue-next'
 
 const props = defineProps<{
   open: boolean
@@ -48,6 +49,9 @@ function onKeydown(event: KeyboardEvent): void {
   }
   if (event.key === 'Enter' || event.key === 'F3') {
     event.preventDefault()
+    // The grid area's own keydown also steps on F3 — stop the bubble or
+    // every press jumps two matches.
+    event.stopPropagation()
     emit('step', event.shiftKey ? -1 : 1)
   }
 }
@@ -56,23 +60,24 @@ function onKeydown(event: KeyboardEvent): void {
 <template>
   <div
     v-if="open"
-    class="absolute right-2 top-1 z-30 flex items-center gap-1 rounded-md border border-border bg-popover/90 p-1 shadow-2 backdrop-blur-md"
+    class="flex h-(--chrome-row) shrink-0 items-center gap-2 border-b border-border px-2"
   >
+    <Search class="size-3.5 shrink-0 text-muted-foreground" />
     <input
       ref="inputEl"
       :value="query"
-      class="h-6 w-44 rounded bg-transparent px-1.5 font-mono text-xs caret-foreground text-foreground outline-none selection:bg-foreground/20 placeholder:text-muted-foreground/60"
+      class="h-6 w-60 border-b border-primary/60 bg-transparent px-1 font-mono text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary selection:bg-foreground/20"
       :placeholder="t('workspace.findPlaceholder')"
       spellcheck="false"
       @input="emit('query', ($event.target as HTMLInputElement).value)"
       @keydown="onKeydown"
     />
-    <span class="min-w-11 text-center font-mono text-3xs text-muted-foreground">
-      {{ count === 0 ? t('workspace.findNone') : `${position + 1}/${count}` }}
+    <span class="min-w-11 shrink-0 text-center font-mono text-3xs tabular-nums text-muted-foreground">
+      {{ count === 0 ? t('workspace.findCount', { count }) : `${position + 1}/${count}` }}
     </span>
     <button
       type="button"
-      class="rounded p-0.5 cursor-pointer text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+      class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
       :title="t('workspace.findPrev')"
       @click="emit('step', -1)"
     >
@@ -80,7 +85,7 @@ function onKeydown(event: KeyboardEvent): void {
     </button>
     <button
       type="button"
-      class="rounded p-0.5 cursor-pointer text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+      class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
       :title="t('workspace.findNext')"
       @click="emit('step', 1)"
     >
@@ -88,7 +93,7 @@ function onKeydown(event: KeyboardEvent): void {
     </button>
     <button
       type="button"
-      class="rounded p-0.5 cursor-pointer text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+      class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
       :title="t('workspace.close')"
       @click="emit('close')"
     >

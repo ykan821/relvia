@@ -1,7 +1,8 @@
-/** Cell search over loaded rows — the locate verb's matcher. A jump,
- *  not a filter: the caller keeps every row and scrolls to matches.
- *  Matching runs on the display text (null reads as its NULL mirror,
- *  objects as their JSON) so what matches is what the grid shows. */
+/** Cell search over loaded rows — the find-in-results matcher. A
+ *  jump, not a filter: the caller keeps every row and scrolls to
+ *  matches. Matching runs on the display text (null reads as its NULL
+ *  mirror, objects as their JSON) so what matches is what the grid
+ *  shows. */
 
 export interface GridFindMatch {
   row: number

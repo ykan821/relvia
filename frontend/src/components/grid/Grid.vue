@@ -63,13 +63,13 @@ import {
 import { dateKindOf, comboOptionsOf, isCheckboxEditor, checkboxDisabledOf, textActionOf, type CellEditorFn } from './interaction/cellEditor'
 import { locateComboOption, moveComboHighlight } from './interaction/comboBoxList'
 import ComboCellOverlay from './interaction/ComboCellOverlay.vue'
+import { densityRowHeight } from '@/lib/appearance'
 import {
   columnOffsets,
   columnWidth,
   insertionSlot,
   MIN_COLUMN_WIDTH,
   orderedDisplayColumns,
-  ROW_HEIGHT,
   scrolledColumnRange,
   visibleColumnRange,
 } from './columnSizing'
@@ -119,6 +119,10 @@ const props = withDefaults(defineProps<{
   /** Staged cells (rows mapped to data-column indexes) rendered with
    *  the unsaved marker. */
   changedCells?: CellSet
+  /** Active find-in-results query and focused match cell (transient
+   *  warning border + text-level highlight, no cell background fill). */
+  findQuery?: string
+  activeFindCell?: { row: number; column: number } | null
   /** Rows staged for delete, rendered dimmed; the host owns the set. */
   deletedRows?: Set<number>
   /** The trailing block of new rows (staged inserts): the block's rows
@@ -252,7 +256,7 @@ function rowAtY(clientY: number): number {
   const box = viewport.value
   if (!box) return -1
   const y = clientY - box.getBoundingClientRect().top + box.scrollTop
-  return y >= 0 ? Math.floor(y / ROW_HEIGHT) : -1
+  return y >= 0 ? Math.floor(y / densityRowHeight.value) : -1
 }
 
 let pointerY = -1
@@ -280,7 +284,7 @@ function displayOrder(): number[] {
 // The paging keys' stride: the viewport's row budget minus one — a
 // page keeps a row of footing on screen after the jump.
 function viewportRows(): number {
-  return Math.max(1, Math.floor((viewport.value?.clientHeight ?? 0) / ROW_HEIGHT) - 1)
+  return Math.max(1, Math.floor((viewport.value?.clientHeight ?? 0) / densityRowHeight.value) - 1)
 }
 function resolveEdit(column: number, text: string): string | null {
   const kind = dateKindOf(props.cellEditor?.(props.columns[column], null))
@@ -384,15 +388,15 @@ function stageEditValue(row: number, column: number, text: string, readOnly: boo
   input.readOnly = readOnly
 }
 // The bottom pixel belongs to the row divider and cannot receive cell events.
-const CELL_HEIGHT = ROW_HEIGHT - 1
+const cellHeight = computed(() => densityRowHeight.value - 1)
 
 /** Use live scroll offsets. The virtual column window only updates when a column enters or leaves. */
 function scrollCellIntoView(row: number, column: number): void {
   const container = viewport.value
   const slot = slotOfData.value.get(column)
   if (!container || slot === undefined || row < 0 || row >= props.rows.length) return
-  const top = row * ROW_HEIGHT
-  const bottom = top + CELL_HEIGHT
+  const top = row * densityRowHeight.value
+  const bottom = top + cellHeight.value
   if (top < container.scrollTop) container.scrollTop = top
   else if (bottom > container.scrollTop + container.clientHeight) {
     container.scrollTop = bottom - container.clientHeight
@@ -450,8 +454,8 @@ function hitTest(x: number, y: number): { row: number; column: number } | null {
 function cellAt(container: HTMLElement, dx: number, dy: number) {
   if (dx < 0 || dy < 0 || dx >= container.clientWidth || dy >= container.clientHeight) return null
   const contentY = dy + container.scrollTop
-  const row = Math.floor(contentY / ROW_HEIGHT)
-  if (row >= props.rows.length || contentY % ROW_HEIGHT >= CELL_HEIGHT) return null
+  const row = Math.floor(contentY / densityRowHeight.value)
+  if (row >= props.rows.length || contentY % densityRowHeight.value >= cellHeight.value) return null
 
   const contentX = dx < paneWidth.value ? dx : dx + container.scrollLeft
   // A zero-width window starts at the column containing the point.
@@ -801,8 +805,8 @@ function cellRect(row: number, column: number) {
   if (!rows.length || row < rows[0].index || row > rows[rows.length - 1].index) return null
   const rect = container.getBoundingClientRect()
   const left = rect.left + view.left - (view.pinned ? 0 : container.scrollLeft)
-  const top = rect.top + row * ROW_HEIGHT - container.scrollTop
-  return { left, top, right: left + view.width, bottom: top + CELL_HEIGHT }
+  const top = rect.top + row * densityRowHeight.value - container.scrollTop
+  return { left, top, right: left + view.width, bottom: top + cellHeight.value }
 }
 
 /** Hidden until placed: the overlay renders unpositioned but sized
@@ -903,13 +907,30 @@ onBeforeUnmount(() => {
 // BEFORE the browser paints the new position — too small and the edges
 // flash white.
 const virtualizer = useVirtualizer(
-  computed(() => ({
-    count: props.rows.length,
-    getScrollElement: () => viewport.value,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: 8,
-  })),
+  computed(() => {
+    const size = densityRowHeight.value
+    return {
+      count: props.rows.length,
+      getScrollElement: () => viewport.value,
+      estimateSize: () => size,
+      overscan: 8,
+    }
+  }),
 )
+
+// Switching density rescales every row: preserve the top visible row
+// anchor and drop cached row measurements so the virtual window snaps
+// cleanly to the new height.
+watch(densityRowHeight, (next, prev) => {
+  const el = viewport.value
+  const anchor = el && prev ? Math.round(el.scrollTop / prev) : 0
+  virtualizer.value?.measure()
+  if (el && anchor > 0) {
+    void nextTick(() => {
+      el.scrollTop = anchor * next
+    })
+  }
+})
 
 /** The row window, hoisted once — the gutter, the canvas paint window
  *  and the overlay cells iterate the same list. */
@@ -1522,32 +1543,17 @@ function onHandleDown(event: PointerEvent, row: number): void {
   emit('handlePress', row, event)
 }
 
-// The column panel's locate: bring one column fully into view and
-// flash its header, so the eye settles on it after the jump.
-const revealedColumn = ref('')
-let revealTimer = 0
-
+// The column panel's locate: bring one column fully into view after
+// the jump.
 function revealColumn(name: string): void {
   const slot = shownColumns.value.findIndex(({ column }) => column.name === name)
   const element = viewport.value
   if (slot === -1 || !element) return
-  // A pinned column is always in view — the follow would have nowhere
-  // to go; only the arrival flash applies.
-  if (slot < pinnedCount.value) {
-    flashColumn(name)
-    return
-  }
+  // A pinned column is always in view — nothing to scroll.
+  if (slot < pinnedCount.value) return
   const target = columnScrollTarget(element, slot)
-  // The flash starts when the travel ends — starting it with the
-  // follow would leave it half over before the eye arrives.
-  if (target !== element.scrollLeft) animateScroll(element, target, () => flashColumn(name))
-  else flashColumn(name)
-}
-
-function flashColumn(name: string): void {
-  revealedColumn.value = name
-  clearTimeout(revealTimer)
-  revealTimer = window.setTimeout(() => (revealedColumn.value = ''), 800)
+  if (target !== element.scrollLeft) animateScroll(element, target)
+  else element.scrollLeft = target
 }
 
 let revealRaf = 0
@@ -1555,10 +1561,10 @@ let revealRaf = 0
 /** The reveal jump becomes a short exponential follow (the selection
  *  box's own language): the eye keeps the travel's direction and
  *  distance instead of teleporting. User input cancels — their scroll
- *  wins, and a cancelled follow flashes nothing. */
+ *  wins. */
 let revealAbort: AbortController | null = null
 
-function animateScroll(element: HTMLElement, target: number, onArrive: () => void): void {
+function animateScroll(element: HTMLElement, target: number, onArrive?: () => void): void {
   cancelAnimationFrame(revealRaf)
   revealAbort?.abort()
   const abort = new AbortController()
@@ -1575,7 +1581,7 @@ function animateScroll(element: HTMLElement, target: number, onArrive: () => voi
     const stalled = Math.abs(element.scrollLeft - before) < 0.5
     if (stalled || Math.abs(target - element.scrollLeft) < 1) {
       element.scrollLeft = target
-      onArrive()
+      onArrive?.()
       return
     }
     revealRaf = requestAnimationFrame(step)
@@ -1587,7 +1593,6 @@ function animateScroll(element: HTMLElement, target: number, onArrive: () => voi
 }
 
 onBeforeUnmount(() => {
-  clearTimeout(revealTimer)
   cancelAnimationFrame(revealRaf)
 })
 
@@ -1609,24 +1614,11 @@ function rowTint(row: number): string {
   return settings.rowStripe && row % 2 === 1 ? 'bg-muted/30' : ''
 }
 
-/** Reveal one data row after an apply: scroll it to mid-viewport and
- *  flash the row once (the column reveal's language). */
-const flashedRow = ref(-1)
-let rowFlashTimer = 0
-
+/** Reveal one data row after an apply: scroll it to mid-viewport. */
 function revealRow(row: number): void {
   const el = viewport.value
   if (!el) return
-  el.scrollTop = Math.max(0, row * ROW_HEIGHT - el.clientHeight / 2 + ROW_HEIGHT / 2)
-  flashRow(row)
-}
-
-/** The same flash without the scroll — the settle cue for hosts that
- *  reorder rows without moving the viewport. */
-function flashRow(row: number): void {
-  flashedRow.value = row
-  clearTimeout(rowFlashTimer)
-  rowFlashTimer = window.setTimeout(() => (flashedRow.value = -1), 900)
+  el.scrollTop = Math.max(0, row * densityRowHeight.value - el.clientHeight / 2 + densityRowHeight.value / 2)
 }
 
 // --- the slot-swap slide (the drag-motion model's settle for virtual
@@ -1681,10 +1673,11 @@ function slideRows(moves: Map<number, number>): void {
     if (row) residual.set(oldIndex, parseTransformY(getComputedStyle(row).transform))
   }
   void nextTick().then(() => {
+    const rh = densityRowHeight.value
     for (const [newIndex, oldIndex] of moves) {
-      if (!slotInView(newIndex, el.scrollTop, el.clientHeight, ROW_HEIGHT)) continue
-      if (!slotInView(oldIndex, el.scrollTop, el.clientHeight, ROW_HEIGHT)) continue
-      const from = slideFromOffset(oldIndex, newIndex, residual.get(oldIndex) ?? 0, ROW_HEIGHT)
+      if (!slotInView(newIndex, el.scrollTop, el.clientHeight, rh)) continue
+      if (!slotInView(oldIndex, el.scrollTop, el.clientHeight, rh)) continue
+      const from = slideFromOffset(oldIndex, newIndex, residual.get(oldIndex) ?? 0, rh)
       slideElement(gutterRowEl(newIndex), from)
       if (editorCell.value?.row === newIndex) {
         slideElement(editorEl.value?.parentElement ?? null, from)
@@ -1741,7 +1734,7 @@ function toggleHeaderComments(): void {
 function onGutterWheel(event: WheelEvent): void {
   const element = viewport.value
   if (!element) return
-  const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? ROW_HEIGHT : 1
+  const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? densityRowHeight.value : 1
   element.scrollTop += event.deltaY * scale
   element.scrollLeft += event.deltaX * scale
   if (event.cancelable) event.preventDefault()
@@ -1878,9 +1871,9 @@ function boxFrom(slotIn: (slot: number) => boolean) {
   const right = offsets.value[s2 + 1] ?? totalWidth.value
   return {
     left,
-    top: r1 * ROW_HEIGHT,
+    top: r1 * densityRowHeight.value,
     width: right - left,
-    height: (r2 - r1 + 1) * ROW_HEIGHT,
+    height: (r2 - r1 + 1) * densityRowHeight.value,
   }
 }
 
@@ -1925,9 +1918,9 @@ const selectionGutterBox = computed(() => {
   const { fromRow, toRow } = gutterDecorations.value[0]
   return {
     left: 0,
-    top: fromRow * ROW_HEIGHT,
+    top: fromRow * densityRowHeight.value,
     width: gutterWidth.value,
-    height: (toRow - fromRow + 1) * ROW_HEIGHT,
+    height: (toRow - fromRow + 1) * densityRowHeight.value,
   }
 })
 
@@ -1937,8 +1930,8 @@ const selectionGutterBox = computed(() => {
 const splitGutterRuns = computed(() =>
   gutterDecorations.value.length > 1
     ? gutterDecorations.value.map(({ fromRow, toRow }) => ({
-        top: fromRow * ROW_HEIGHT,
-        height: (toRow - fromRow + 1) * ROW_HEIGHT,
+        top: fromRow * densityRowHeight.value,
+        height: (toRow - fromRow + 1) * densityRowHeight.value,
       }))
     : [],
 )
@@ -2144,12 +2137,8 @@ defineExpose({
   /** The header's height (rem string) — overlaid affordances start
    *  below it. */
   headerHeight,
-  /** Scroll one row to mid-viewport and flash it (post-apply
-   *  reveal). */
+  /** Scroll one row to mid-viewport (the post-apply reveal). */
   revealRow,
-  /** The row flash alone, viewport untouched — the settle cue for
-   *  in-place reorders. */
-  flashRow,
   /** The slot-swap slide for an in-place reorder: call in the same
    *  tick as the mutation, with rowMotion.slotMoves(before, after). */
   slideRows,
@@ -2183,7 +2172,6 @@ defineExpose({
   revealColumn,
   // The engine's transients the controller's decoration producers
   // merge in (the surface query channel).
-  revealedColumn: () => revealedColumn.value || null,
   ghostColumn: () => headerDragged.value,
   hoveredRow: () => hoveredRow.value,
   // The machine's command and query channel: the controller bridges
@@ -2252,7 +2240,6 @@ defineExpose({
           :class="[
             view.pinned ? 'sticky z-10 shrink-0' : 'absolute top-0',
             headerDecorations(view.index).includes('selected') ? 'text-primary' : '',
-            headerDecorations(view.index).includes('arrival-flash') ? 'column-flash' : '',
             view.pinned && view.slot === pinnedCount - 1 && paneScrolls ? 'pane-edge' : '',
             headerDragged === view.column.name
               ? 'cursor-grabbing z-20 bg-muted shadow-2'
@@ -2358,8 +2345,8 @@ defineExpose({
               ]"
               :style="{
                 top: virtualRow.start + 'px',
-                height: ROW_HEIGHT + 'px',
-                lineHeight: ROW_HEIGHT + 'px',
+                height: densityRowHeight + 'px',
+                lineHeight: densityRowHeight + 'px',
               }"
               :title="rowHandle"
               @pointerdown="onHandleDown($event, virtualRow.index)"
@@ -2375,8 +2362,8 @@ defineExpose({
               :class="[rowTint(virtualRow.index)]"
               :style="{
                 top: virtualRow.start + 'px',
-                height: ROW_HEIGHT + 'px',
-                lineHeight: ROW_HEIGHT + 'px',
+                height: densityRowHeight + 'px',
+                lineHeight: densityRowHeight + 'px',
               }"
               @mousedown="handlers.pressRowHeader($event, virtualRow.index)"
               @mouseover="handlers.hoverRowHeader($event, virtualRow.index)"
@@ -2458,9 +2445,9 @@ defineExpose({
               ? { name: headerDragged, left: headerGrabLeft + headerGhostDx }
               : null
           "
-          :flashed-row="flashedRow"
-          :flashed-column="revealedColumn"
           :changed-cells="changedCells"
+          :find-query="findQuery"
+          :active-find-cell="activeFindCell"
         />
         <!-- Icon and checkbox cells ride the DOM above the bitmap: the
              control and the glyph stay components, the bitmap paints
@@ -2483,6 +2470,7 @@ defineExpose({
             :focused="isFocusedCell"
             :display="display"
             :focus-tint="FOCUS_CELL_TINT"
+            :row-height="densityRowHeight"
           />
         </div>
         <div
@@ -2498,6 +2486,7 @@ defineExpose({
             :focused="isFocusedCell"
             :display="display"
             :focus-tint="FOCUS_CELL_TINT"
+            :row-height="densityRowHeight"
           />
         </div>
         <!-- Keep the first press and release on the original cell until the drag ends.
@@ -2506,9 +2495,9 @@ defineExpose({
           v-if="editorCell"
           class="pointer-events-none absolute left-0 flex w-full font-mono text-data"
           :style="{
-            top: editorCell.row * ROW_HEIGHT + 'px',
-            height: CELL_HEIGHT + 'px',
-            lineHeight: ROW_HEIGHT + 'px',
+            top: editorCell.row * densityRowHeight + 'px',
+            height: cellHeight + 'px',
+            lineHeight: densityRowHeight + 'px',
           }"
         >
           <div

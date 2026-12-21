@@ -50,7 +50,6 @@ function harness(facts: {
   const engineFacts = reactive({
     deletedRows: facts.deletedRows,
     movedRows: facts.movedRows,
-    flash: null as string | null,
     ghost: null as string | null,
     hovered: -1,
   })
@@ -72,7 +71,6 @@ function harness(facts: {
     resolveEdit: (_column, text) => text,
     editBlurExcused: () => false,
     editBlocked: () => false,
-    revealedColumn: () => engineFacts.flash,
     ghostColumn: () => engineFacts.ghost,
     hoveredRow: () => engineFacts.hovered,
   }
@@ -113,27 +111,14 @@ describe('the staging gate', () => {
 })
 
 describe('the controller decoration producers', () => {
-  it('the header folds the pick, the flash, and the primary key', () => {
-    const { instance, engineFacts } = harness({ primaryKeys: ['id'] })
+  it('the header folds the pick and the primary key', () => {
+    const { instance } = harness({ primaryKeys: ['id'] })
     instance.handlers.selectColumn(2)
-    engineFacts.flash = 'name'
     const header = instance.decorations.header()
     expect(header(2)).toContain('selected')
     expect(header(0)).not.toContain('selected')
-    expect(header(1)).toContain('arrival-flash')
     expect(header(0)).toContain('primary-key')
     expect(header(1)).not.toContain('primary-key')
-  })
-
-  it('duplicate column names flash together', () => {
-    const { instance, engineFacts } = harness({
-      columns: [...columns, { name: 'name', type: 'VARCHAR' }],
-    })
-    engineFacts.flash = 'name'
-    const header = instance.decorations.header()
-    expect(header(1)).toContain('arrival-flash')
-    expect(header(3)).toContain('arrival-flash')
-    expect(header(0)).not.toContain('arrival-flash')
   })
 
   it('the body answers cell marks and the column identity', () => {

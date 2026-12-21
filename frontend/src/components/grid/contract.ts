@@ -47,7 +47,7 @@ export interface GridColumn {
 }
 
 /** Marks a header column can carry. */
-export type HeaderMark = 'selected' | 'arrival-flash' | 'primary-key'
+export type HeaderMark = 'selected' | 'primary-key'
 
 /** Header decorations: the marks of the column at a raw index. */
 export type HeaderDecorations = (index: number) => HeaderMark[]

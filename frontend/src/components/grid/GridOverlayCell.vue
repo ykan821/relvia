@@ -13,18 +13,23 @@ import UiCheckbox from '@/components/ui/UiCheckbox.vue'
 import { ROW_HEIGHT } from './columnSizing'
 import type { OverlayCell } from './contract'
 
-const props = defineProps<{
-  cell: OverlayCell
-  /** The cell's value — the checkbox state and the title read it. */
-  value: unknown
-  /** The host's own state tests (the checkbox disable, the focus). */
-  disabled: (row: number, viewIndex: number) => boolean
-  focused: (row: number, viewIndex: number) => boolean
-  /** The title text (the binary/NULL-aware display). */
-  display: (value: unknown) => string
-  /** The focused cell's tint — the host's one literal site. */
-  focusTint: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    cell: OverlayCell
+    /** The cell's value — the checkbox state and the title read it. */
+    value: unknown
+    /** The host's own state tests (the checkbox disable, the focus). */
+    disabled: (row: number, viewIndex: number) => boolean
+    focused: (row: number, viewIndex: number) => boolean
+    /** The title text (the binary/NULL-aware display). */
+    display: (value: unknown) => string
+    /** The focused cell's tint — the host's one literal site. */
+    focusTint: string
+    /** Active row height in px (follows the host grid's density). */
+    rowHeight?: number
+  }>(),
+  { rowHeight: ROW_HEIGHT },
+)
 </script>
 
 <template>
@@ -39,7 +44,7 @@ const props = defineProps<{
       left: props.cell.left + 'px',
       top: props.cell.top + 'px',
       width: props.cell.view.width + 'px',
-      height: ROW_HEIGHT + 'px',
+      height: props.rowHeight + 'px',
     }"
   >
     <UiCheckbox
@@ -56,7 +61,7 @@ const props = defineProps<{
       left: props.cell.left + 'px',
       top: props.cell.top + 'px',
       width: props.cell.view.width + 'px',
-      height: ROW_HEIGHT + 'px',
+      height: props.rowHeight + 'px',
     }"
     :title="props.display(props.value)"
   >

@@ -86,6 +86,14 @@
      looking like opaque patches. */
   --active-tint: color-mix(in srgb, var(--primary) 8%, transparent);
   --active-tint-hover: color-mix(in srgb, var(--primary) 13%, transparent);
+  /* Find-in-results hit tiers (prototype values): the ring reads
+     darker than the fluorescent fill so it survives it; the active
+     match inverts its ink for contrast. */
+  --find-hit-border: #e09100;
+  --find-hit-border-active: #d97706;
+  --find-hit-ink: #18181b;
+  --find-hit-fill: #fde04788;
+  --find-hit-fill-active: #facc15d9;
   --success-base: #16a34a;
   --warning-base: #f59e0b;
   --error-base: #ef4444;
@@ -162,6 +170,11 @@
   --label-accent: #bcc2ff;
   --active-tint: color-mix(in srgb, var(--primary) 14%, transparent);
   --active-tint-hover: color-mix(in srgb, var(--primary) 20%, transparent);
+  --find-hit-border: #eab308cc;
+  --find-hit-border-active: #fbbf24;
+  --find-hit-ink: #fffbeb;
+  --find-hit-fill: #eab30847;
+  --find-hit-fill-active: #f59e0b8c;
   /* Semantic darks are the designed dark's hand-picked pairs — softer
      than a straight lightness lift would place them. */
   --success: #65d7a5;
@@ -209,14 +222,6 @@
   --color-error-text: var(--error-text);
   --color-info-text: var(--info-text);
 
-  /* Radius ladder: 0 paper (grid, docks, panes), 4 controls (rounded),
-     8 floats (rounded-md cards and rounded-lg dialogs share the step).
-     Steps stay tight on purpose: dense surfaces read square-cut, and
-     tabs stay square. */
-  --radius: 0.25rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.5rem;
-
   /* The one named easing: an entrance overshoot — an error lands with
      a tap, not a float. Ambient/attention loops stay as keyframes
      below instead of growing this list. */
@@ -228,10 +233,19 @@
   --shadow-overlay: var(--overlay-shadow);
 }
 
-/* Fonts and text steps stay plain theme tokens (NOT inline): the
-   utilities reference the variables, so the font settings can retune
+/* Fonts, text steps, and the radius ladder stay plain theme tokens
+   (NOT inline): the utilities reference the variables, so the font
+   settings and the appearance settings' compact radius tier can retune
    them at runtime by writing the variables on :root. */
 @theme {
+  /* Radius ladder: 0 paper (grid, docks, panes), 4 controls (rounded),
+     8 floats (rounded-md cards and rounded-lg dialogs share the step).
+     Steps stay tight on purpose: dense surfaces read square-cut, and
+     tabs stay square in both radius tiers. */
+  --radius: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.5rem;
+
   /* Latin rides the platform UI font (its hinting is tuned for small
      sizes — the CJK fonts' latin glyphs are not); CJK falls back to
      the platform stack. */
@@ -481,28 +495,6 @@ body {
   animation:
     toast-slide-in 300ms var(--ease-back-out),
     toast-pulse 700ms ease-out 250ms 2;
-}
-
-/* The located column's header breathes once: a tint that rises and
-   falls marks the arrival far better than a flat block — the eye
-   follows change, not state. The tint mixes over --card (opaque), not
-   transparent: on a frozen cell the flash must cover the cell's own
-   opaque backdrop, or the scrolled content underneath would bleed
-   through the pulse. */
-@keyframes column-flash {
-  0% {
-    background-color: transparent;
-  }
-  25% {
-    background-color: color-mix(in oklab, var(--primary) 24%, var(--card));
-  }
-  100% {
-    background-color: transparent;
-  }
-}
-
-.column-flash {
-  animation: column-flash 900ms ease-out;
 }
 
 /* The frozen pane's edge: a short shadow instead of a rule — the

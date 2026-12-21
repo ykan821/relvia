@@ -14,7 +14,7 @@ const typeSteps = [
 const heightSteps = [
   { class: 'h-6', px: '24px', use: 'status footer, micro surfaces (overlay inputs, find strip)' },
   { class: 'h-(--chrome-control)', px: '26px', use: 'controls inside a chrome row (buttons, inputs, sub-tabs)' },
-  { class: 'h-7', px: '28px', use: 'data rows (ROW_HEIGHT, px-locked), panel heads' },
+  { class: 'h-7', px: '28px', use: 'data rows at standard density (24/28/32 by setting), panel heads' },
   { class: 'h-(--chrome-menu)', px: '30px', use: 'menu bar' },
   { class: 'h-(--chrome-row)', px: '34px', use: 'middle chrome rows: tab strip, query strip, verb bar, panel title/search' },
   { class: 'h-9', px: '36px', use: 'dialog and window headers' },
@@ -32,9 +32,10 @@ const rows = [
     <h1 class="mb-1 text-lg font-semibold">Density scale</h1>
     <p class="mb-6 max-w-2xl text-xs text-muted-foreground">
       The whole app draws from these steps — a surface picks a step, it never
-      invents one. Chrome rows are rem-based and tiered (menu 30px, middle
-      chrome 34px, controls 26px, status footer 24px); data rows stay locked
-      at 28px in px, so chrome and data intentionally scale apart.
+      invents one. Density moves both bands together: data rows are
+      px-locked at 24/28/32px while the rem chrome retunes --chrome-height
+      (1.5/1.75/2rem, middle rows 30/34/38px); the menu bar and status
+      footer stay fixed.
     </p>
 
     <h2 class="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">

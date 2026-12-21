@@ -114,7 +114,6 @@ function engineStub(harness: Harness): GridEngineSurface {
     resolveEdit: (_column: number, text: string): string => text,
     editBlurExcused: (): boolean => false,
     editBlocked: (): boolean => false,
-    revealedColumn: (): string | null => null,
     ghostColumn: (): string | null => null,
     hoveredRow: (): number | null => harness.engineHoveredRow ?? null,
   }

@@ -26,7 +26,9 @@ import { useCloseGuard } from '@/components/shell/useCloseGuard'
 import { type MenuAction } from '@/lib/commands'
 import { plannedNoticeText, plannedNoticeVisible, showPlannedNotice } from '@/lib/plannedNotice'
 import {
+  useDensity,
   useFontPrefs,
+  useRadiusMode,
   useTheme,
   useUiScale,
   isThemeChoice,
@@ -47,6 +49,8 @@ const { t } = useI18n()
 useTheme()
 useUiScale() // applies the saved root font-size at startup
 useFontPrefs() // applies the saved font faces and data step at startup
+useRadiusMode() // applies the saved corner-radius tier at startup
+useDensity() // applies the saved row-height and chrome rhythm tier at startup
 const workspace = useWorkspaceStore()
 
 const isDev = import.meta.env.DEV // template expressions cannot host import.meta

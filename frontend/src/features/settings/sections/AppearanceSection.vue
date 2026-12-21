@@ -14,10 +14,14 @@ import UiSlider from '@/components/ui/UiSlider.vue'
 import { setLocale } from '@/lib/i18n'
 import {
   fontAvailable,
+  useDensity,
+  useRadiusMode,
   useUiScale,
   useFontPrefs,
   setThemeChoice,
   themeChoice,
+  type Density,
+  type RadiusMode,
   type ThemeChoice,
   type UiScale,
 } from '@/lib/appearance'
@@ -25,6 +29,18 @@ import {
 const { t, locale } = useI18n()
 const { scale, scaleRange, setScale } = useUiScale()
 const { fontPrefs, fontSteps, setFontPrefs } = useFontPrefs()
+const { radiusMode, setRadiusMode } = useRadiusMode()
+const { density, setDensity } = useDensity()
+
+const radiusOptions: { value: RadiusMode; labelKey: string }[] = [
+  { value: 'standard', labelKey: 'settings.radiusStandard' },
+  { value: 'compact', labelKey: 'settings.radiusCompact' },
+]
+const densityOptions: { value: Density; labelKey: string }[] = [
+  { value: 'compact', labelKey: 'settings.densityCompact' },
+  { value: 'standard', labelKey: 'settings.densityStandard' },
+  { value: 'comfortable', labelKey: 'settings.densityComfortable' },
+]
 
 // Scale is a pick, not a drag: a menu commits once per choice, so the
 // form never zooms under the pointer mid-adjust.
@@ -94,6 +110,34 @@ const themePick = computed<ThemeChoice>({
     <div class="flex items-center justify-between gap-4">
       <p class="text-xs text-muted-foreground">{{ t('settings.theme') }}</p>
       <UiSelect v-model="themePick" :options="themeOptions" compact class="w-44" />
+    </div>
+    <div class="flex items-center justify-between gap-4">
+      <p class="text-xs text-muted-foreground">{{ t('settings.radius') }}</p>
+      <div class="flex gap-1">
+        <UiButton
+          v-for="option in radiusOptions"
+          :key="option.value"
+          size="sm"
+          :variant="radiusMode === option.value ? 'primary' : 'default'"
+          @click="setRadiusMode(option.value)"
+        >
+          {{ t(option.labelKey) }}
+        </UiButton>
+      </div>
+    </div>
+    <div class="flex items-center justify-between gap-4">
+      <p class="text-xs text-muted-foreground">{{ t('settings.density') }}</p>
+      <div class="flex gap-1">
+        <UiButton
+          v-for="option in densityOptions"
+          :key="option.value"
+          size="sm"
+          :variant="density === option.value ? 'primary' : 'default'"
+          @click="setDensity(option.value)"
+        >
+          {{ t(option.labelKey) }}
+        </UiButton>
+      </div>
     </div>
     <!-- language shares the border the typography heading owns — the
          row reads as style's last, the line still splits the groups -->

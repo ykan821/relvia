@@ -282,7 +282,7 @@ function copyTabName(): void {
           >
             <span
               v-if="workspace.tabStatus[tab.id]?.pending"
-              class="size-1.5 rounded-full bg-success group-hover:hidden"
+              class="size-1.5 rounded-full bg-warning group-hover:hidden"
             />
             <X
               class="size-2.5"
@@ -354,7 +354,7 @@ function copyTabName(): void {
                   </span>
                   <span
                     v-if="workspace.tabStatus[tab.id]?.pending"
-                    class="size-1.5 shrink-0 rounded-full bg-success"
+                    class="size-1.5 shrink-0 rounded-full bg-warning"
                   />
                 </UiPopoverItem>
               </DropdownMenuItem>

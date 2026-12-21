@@ -35,7 +35,7 @@ export function frozenBgRecipe(
             ? 'color-mix(in oklab, var(--muted) 30%, var(--card))'
             : 'var(--card)'
   if (fillPending) base = `color-mix(in oklab, var(--primary) 7%, ${base})`
-  if (changed) base = `color-mix(in oklab, var(--success) 15%, ${base})`
+  if (changed) base = `color-mix(in oklab, var(--warning) 8%, ${base})`
   return base
 }
 

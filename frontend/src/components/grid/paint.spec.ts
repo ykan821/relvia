@@ -16,8 +16,8 @@ describe('frozenBgRecipe', () => {
     ['moved paints no frozen tint of its own', 'row-moved', true, false, false, 'color-mix(in oklab, var(--muted) 30%, var(--card))'],
     ['fill stacks over the plain base', null, false, true, false, 'color-mix(in oklab, var(--primary) 7%, var(--card))'],
     ['fill stacks over the zebra', null, true, true, false, 'color-mix(in oklab, var(--primary) 7%, color-mix(in oklab, var(--muted) 30%, var(--card)))'],
-    ['changed stacks over the fill over the tone', 'row-deleted', false, true, true, 'color-mix(in oklab, var(--success) 15%, color-mix(in oklab, var(--primary) 7%, color-mix(in oklab, var(--error) 15%, var(--card))))'],
-    ['changed alone stacks over the tone', 'row-focused', false, false, true, 'color-mix(in oklab, var(--success) 15%, color-mix(in oklab, var(--primary) 10%, var(--card)))'],
+    ['changed stacks over the fill over the tone', 'row-deleted', false, true, true, 'color-mix(in oklab, var(--warning) 8%, color-mix(in oklab, var(--primary) 7%, color-mix(in oklab, var(--error) 15%, var(--card))))'],
+    ['changed alone stacks over the tone', 'row-focused', false, false, true, 'color-mix(in oklab, var(--warning) 8%, color-mix(in oklab, var(--primary) 10%, var(--card)))'],
   ] as const)('%s', (_name, tone, zebra, fillPending, changed, expected) => {
     expect(frozenBgRecipe(tone, zebra, fillPending, changed)).toBe(expected)
   })

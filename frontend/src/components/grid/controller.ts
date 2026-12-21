@@ -51,9 +51,7 @@ export interface GridEngineSurface {
   editBlurExcused: (event: FocusEvent) => boolean
   editBlocked: (column: number, row: number | null) => boolean
   /** The engine's own transients the decoration producers merge in:
-   *  the reveal verb's arrival flash, the header drag's ghost column,
-   *  and the pointer's hover stripe. */
-  revealedColumn: () => string | null
+   *  the header drag's ghost column and the pointer's hover stripe. */
   ghostColumn: () => string | null
   hoveredRow: () => number | null
 }
@@ -156,18 +154,15 @@ export function useGridInstance(options: {
   // transients arrive through the surface queries. The engine paints
   // each mark; it reads no fact directly.
 
-  /** Header marks: the column pick, the reveal verb's arrival flash,
-   *  and the primary-key identity. Both the flash and the key match
-   *  by column name — duplicate column names flash together. */
+  /** Header marks: the column pick and the primary-key identity, both
+   *  matched by column name. */
   const headerDecorations = computed<HeaderDecorations>(() => {
     const picked = machine.selectedColumns.value
-    const flashName = options.engine()?.revealedColumn() ?? null
     const pkNames = new Set(options.props().primaryKeys ?? [])
     const columns = options.props().columns
     return (index: number) => {
       const marks: HeaderMark[] = []
       if (picked.has(index)) marks.push('selected')
-      if (columns[index]?.name === flashName) marks.push('arrival-flash')
       if (pkNames.has(columns[index]?.name)) marks.push('primary-key')
       return marks
     }

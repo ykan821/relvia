@@ -28,14 +28,14 @@
  * those backgrounds (box-shadows paint above the cell's own
  * background), then text (an open edit session's glyphs belong to
  * the DOM editor; checkbox and icon cells ride the DOM overlay
- * layer), the pane-edge shadow, and the reveal flash.
+ * layer), and the pane-edge shadow.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
 import { binaryLabel, cellDisplay, cellMarks, isBinaryValue } from '@/lib/cellDisplay'
 import { frozenBgRecipe, mutedItalicOf } from './paint'
 import { isMagnitudeType } from '@/lib/mysqlTypes'
-import { ROW_HEIGHT } from './columnSizing'
+import { densityRowHeight } from '@/lib/appearance'
 import type { BodyDecorations, GridView, RowTone } from './contract'
 import type { CellSet } from './cellSelection'
 
@@ -116,11 +116,9 @@ const props = defineProps<{
   /** The floating column during a header drag: its name and its
    *  floating left (grab base + live ghost dx) in content coordinates. */
   ghost: { name: string; left: number } | null
-  /** The reveal flashes (row breathe, column arrival): -1 / '' when
-   *  quiet; the canvas runs the 900 ms keyframe itself. */
-  flashedRow: number
-  flashedColumn: string
   changedCells?: CellSet
+  findQuery?: string
+  activeFindCell?: { row: number; column: number } | null
 }>()
 
 const settings = useSettingsStore()
@@ -189,6 +187,12 @@ interface Palette {
   tone: { deleted: string; moved: string; focused: string; hovered: string }
   zebra: string
   changed: string
+  changedCorner: string
+  findText: string
+  findTextActive: string
+  findBorder: string
+  findBorderActive: string
+  findHitInk: string
   /** The shadow stack's tints and lines (mix recipes, resolved). */
   selectionTint: string
   focusTint: string
@@ -196,7 +200,6 @@ interface Palette {
   ghostTint: string
   boundary: string
   paneEdge: string
-  flashPeak: string
 }
 
 let paletteCache: Palette | null = null
@@ -282,13 +285,18 @@ function palette(): Palette {
     },
     zebra: read('zebra'),
     changed: read('changed'),
+    changedCorner: resolveColor('var(--warning)'),
+    findText: resolveColor('var(--find-hit-fill)'),
+    findTextActive: resolveColor('var(--find-hit-fill-active)'),
+    findBorder: resolveColor('var(--find-hit-border)'),
+    findBorderActive: resolveColor('var(--find-hit-border-active)'),
+    findHitInk: resolveColor('var(--find-hit-ink)'),
     selectionTint: stack('transparent', 'var(--primary)', 10),
     focusTint: stack('transparent', 'var(--primary)', 25),
     pendingTint: stack('transparent', 'var(--primary)', 7),
     ghostTint: stack('transparent', 'var(--primary)', 5),
     boundary: stack('transparent', 'var(--primary)', 100),
     paneEdge: stack('transparent', 'var(--foreground)', 30),
-    flashPeak: resolveColor('color-mix(in oklab, var(--primary) 24%, var(--card))'),
   }
   paletteCache = value
   return value
@@ -321,6 +329,9 @@ const paintInputs = computed(() => [
   props.decorations,
   props.ghost,
   props.contentWidth,
+  props.findQuery,
+  props.activeFindCell,
+  densityRowHeight.value,
   settings.nullStyle,
   settings.rowStripe,
   themeEpoch.value,
@@ -439,39 +450,6 @@ function displayedText(index: number, view: GridView, pending: boolean): string 
   return cached
 }
 
-/** The reveal flash's own clock: the 900 ms keyframe runs on rAF
- *  redraws until it elapses. The parent clears the props on its own
- *  timers — that flip ends the flash here through the paintInputs
- *  watch. */
-const FLASH_MS = 900
-let flashUntil = 0
-let flashRow = -1
-let flashColumn = ''
-let flashRaf = 0
-const easeOut = (x: number): number => 1 - (1 - x) * (1 - x)
-
-watch([() => props.flashedRow, () => props.flashedColumn], ([row, column]) => {
-  flashRow = row
-  flashColumn = column
-  if (row >= 0 || column) {
-    flashUntil = performance.now() + FLASH_MS
-    if (!flashRaf) flashStep(performance.now())
-  } else {
-    flashUntil = 0
-  }
-})
-
-function flashStep(now: number): void {
-  if (now >= flashUntil) {
-    flashRaf = 0
-    flashUntil = 0
-    draw()
-    return
-  }
-  draw()
-  flashRaf = requestAnimationFrame(flashStep)
-}
-
 function draw(): void {
   const canvas = canvasEl.value
   const el = props.viewport
@@ -498,11 +476,12 @@ function draw(): void {
   canvas.style.transform = `translate(${scrollLeft}px, ${scrollTop}px)`
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   // Glyphs sit by the line box's half-leading rule (line-height =
-  // ROW_HEIGHT, the one source the editor input inherits) rather than
+  // rowHeight, the one source the editor input inherits) rather than
   // the em middle — the focused input and the bitmap must agree on
   // where the text sits.
+  const rowHeight = densityRowHeight.value
   ctx.textBaseline = 'alphabetic'
-  const textBase = (ROW_HEIGHT - pal.fontAscent - pal.fontDescent) / 2 + pal.fontAscent
+  const textBase = (rowHeight - pal.fontAscent - pal.fontDescent) / 2 + pal.fontAscent
   // Row bands and separators span the content, not the viewport.
   const span = Math.max(0, Math.min(width, props.contentWidth - scrollLeft))
 
@@ -549,7 +528,7 @@ function draw(): void {
   ctx.fillRect(0, 0, width, height)
   for (const row of props.virtualRows) {
     const y = row.start - scrollTop
-    if (y + ROW_HEIGHT <= 0 || y >= height) continue
+    if (y + rowHeight <= 0 || y >= height) continue
     const index = row.index
     const tone = props.decorations.rowTone(index)
     const zebra = !tone && settings.rowStripe && index % 2 === 1
@@ -566,7 +545,7 @@ function draw(): void {
         : null
     if (fill && span > 0) {
       ctx.fillStyle = fill
-      ctx.fillRect(0, y, span, ROW_HEIGHT - 1)
+      ctx.fillRect(0, y, span, rowHeight - 1)
     }
   }
 
@@ -580,9 +559,9 @@ function draw(): void {
       if (plan.vw <= 0 || plan.left >= width) continue
       for (const row of props.virtualRows) {
         const y = row.start - scrollTop
-        if (y + ROW_HEIGHT <= 0 || y >= height) continue
+        if (y + rowHeight <= 0 || y >= height) continue
         if (props.changedCells.get(row.index)?.has(plan.view.index)) {
-          ctx.fillRect(plan.left, y, plan.vw, ROW_HEIGHT - 1)
+          ctx.fillRect(plan.left, y, plan.vw, rowHeight - 1)
         }
       }
     }
@@ -596,7 +575,7 @@ function draw(): void {
     if (plan.x + plan.view.width <= 0 || plan.x >= width) continue
     for (const row of props.virtualRows) {
       const y = row.start - scrollTop
-      if (y + ROW_HEIGHT <= 0 || y >= height) continue
+      if (y + rowHeight <= 0 || y >= height) continue
       const index = row.index
       const tone = props.decorations.rowTone(index)
       const zebra = !tone && settings.rowStripe && index % 2 === 1
@@ -606,7 +585,34 @@ function draw(): void {
         props.decorations.isMarked(index, plan.view.index, 'fill-pending'),
         props.changedCells?.get(index)?.has(plan.view.index) ?? false,
       )
-      ctx.fillRect(plan.x, y, plan.view.width, ROW_HEIGHT - 1)
+      ctx.fillRect(plan.x, y, plan.view.width, rowHeight - 1)
+    }
+  }
+
+  // Layer 3b — staged-edit corner triangles (top-left 5×5px amber dog-ear)
+  // over both scrolled and pinned cells, staying clear of text and
+  // transient find borders.
+  if (props.changedCells) {
+    ctx.fillStyle = pal.changedCorner
+    for (const plan of plans) {
+      if (plan.vw <= 0 || plan.left >= width) continue
+      const cornerX = plan.x
+      if (!plan.view.pinned && cornerX + 5 <= paneRight) continue
+      for (const row of props.virtualRows) {
+        const y = row.start - scrollTop
+        if (y + rowHeight <= 0 || y >= height) continue
+        if (props.changedCells.get(row.index)?.has(plan.view.index)) {
+          const left = Math.max(cornerX, plan.left)
+          const right = Math.min(cornerX + 5, plan.left + plan.vw)
+          if (right <= left) continue
+          ctx.beginPath()
+          ctx.moveTo(left, y)
+          ctx.lineTo(right, y)
+          ctx.lineTo(left, y + (right - left))
+          ctx.closePath()
+          ctx.fill()
+        }
+      }
     }
   }
 
@@ -622,22 +628,22 @@ function draw(): void {
     if (plan.vw <= 0 || plan.left >= width) continue
     for (const row of props.virtualRows) {
       const y = row.start - scrollTop
-      if (y + ROW_HEIGHT <= 0 || y >= height) continue
+      if (y + rowHeight <= 0 || y >= height) continue
       if (painted(plan) && marked(row.index, plan.view.index)) {
         ctx.fillStyle = pal.selectionTint
-        ctx.fillRect(plan.left, y, plan.vw, ROW_HEIGHT - 1)
+        ctx.fillRect(plan.left, y, plan.vw, rowHeight - 1)
         ctx.fillStyle = pal.boundary
         if (!marked(row.index - 1, plan.view.index)) ctx.fillRect(plan.left, y, plan.vw, 1)
         if (!marked(row.index + 1, plan.view.index))
-          ctx.fillRect(plan.left, y + ROW_HEIGHT - 2, plan.vw, 1)
-        if (!marked(row.index, plan.view.index - 1)) ctx.fillRect(plan.x, y, 1, ROW_HEIGHT - 1)
+          ctx.fillRect(plan.left, y + rowHeight - 2, plan.vw, 1)
+        if (!marked(row.index, plan.view.index - 1)) ctx.fillRect(plan.x, y, 1, rowHeight - 1)
         if (!marked(row.index, plan.view.index + 1))
-          ctx.fillRect(plan.x + plan.view.width - 1, y, 1, ROW_HEIGHT - 1)
+          ctx.fillRect(plan.x + plan.view.width - 1, y, 1, rowHeight - 1)
       }
       if (props.decorations.isMarked(row.index, plan.view.index, 'fill-pending')) {
         pendingSeen = true
         ctx.fillStyle = pal.pendingTint
-        ctx.fillRect(plan.left, y, plan.vw, ROW_HEIGHT - 1)
+        ctx.fillRect(plan.left, y, plan.vw, rowHeight - 1)
       }
       // Paint beneath the glyphs so focus never tints the ink.
       if (
@@ -648,7 +654,7 @@ function draw(): void {
         !props.isIconCell(row.index, plan.view.index)
       ) {
         ctx.fillStyle = props.editing ? pal.editorBackground : pal.focusTint
-        ctx.fillRect(plan.left, y, plan.vw, ROW_HEIGHT - 1)
+        ctx.fillRect(plan.left, y, plan.vw, rowHeight - 1)
       }
     }
     if (props.ghost && plan.view.column.name === props.ghost.name) {
@@ -664,8 +670,8 @@ function draw(): void {
   ctx.fillStyle = pal.rowLine
   for (const row of props.virtualRows) {
     const y = row.start - scrollTop
-    if (y + ROW_HEIGHT <= 0 || y >= height) continue
-    if (span > 0) ctx.fillRect(0, y + ROW_HEIGHT - 1, span, 1)
+    if (y + rowHeight <= 0 || y >= height) continue
+    if (span > 0) ctx.fillRect(0, y + rowHeight - 1, span, 1)
   }
   ctx.fillStyle = pal.columnLine
   for (const plan of plans) {
@@ -683,6 +689,9 @@ function draw(): void {
   // Checkbox columns ride the DOM overlay layer whole;
   // icon cells stay a per-cell probe (their presence follows the
   // value).
+  const findNeedle = props.findQuery ? props.findQuery.toLowerCase() : ''
+  const hlTopOffset = Math.max(2, (rowHeight - pal.fontAscent - pal.fontDescent) / 2 - 1)
+  const hlHeight = Math.min(rowHeight - 4, pal.fontAscent + pal.fontDescent + 2)
   for (const plan of plans) {
     if (plan.checkbox || plan.vw <= 0 || plan.left >= width) continue
     const view = plan.view
@@ -705,7 +714,7 @@ function draw(): void {
     }
     for (const row of props.virtualRows) {
       const y = row.start - scrollTop
-      if (y + ROW_HEIGHT <= 0 || y >= height) continue
+      if (y + rowHeight <= 0 || y >= height) continue
       const index = row.index
       if (index === focusRow && props.editing && !props.bitmapDraft) continue
       if (props.isIconCell(index, view.index)) continue
@@ -717,7 +726,7 @@ function draw(): void {
       )
       if (!text) continue
       const mutedItalic = mutedItalicOf(value, settings.nullStyle)
-      ctx.fillStyle = mutedItalic
+      const textFill = mutedItalic
         ? pal.nullForeground
         : plan.fk
           ? pal.fkForeground
@@ -736,7 +745,48 @@ function draw(): void {
       const fitWidth =
         entryPad > 0 ? view.width - CELL_PADDING - entryPad : view.width - CELL_PADDING * 2
       const shown = fitText(ctx, variant, text, fitWidth)
+      const isFindHit = findNeedle !== '' && text.toLowerCase().includes(findNeedle)
+      const isCurrentHit =
+        isFindHit &&
+        props.activeFindCell?.row === index &&
+        props.activeFindCell?.column === view.index
+      const shownLower = isFindHit ? shown.toLowerCase() : ''
+      const hasShownHit = shownLower.includes(findNeedle)
+      if (isFindHit && hasShownHit) {
+        const startX = plan.magnitude ? textX - textWidth(ctx, variant, shown) : textX
+        ctx.fillStyle = isCurrentHit ? pal.findTextActive : pal.findText
+        let from = 0
+        while (true) {
+          const hitAt = shownLower.indexOf(findNeedle, from)
+          if (hitAt === -1) break
+          const preW = hitAt > 0 ? ctx.measureText(shown.slice(0, hitAt)).width : 0
+          const hitW = ctx.measureText(shown.slice(hitAt, hitAt + findNeedle.length)).width
+          ctx.fillRect(startX + preW, y + hlTopOffset, hitW, hlHeight)
+          from = hitAt + findNeedle.length
+        }
+      }
+      ctx.fillStyle = textFill
       ctx.fillText(shown, textX, y + textBase)
+      // The active match's ink flips to the token's contrast color —
+      // the fluorescent fill alone doesn't single the cell out.
+      if (isCurrentHit && hasShownHit) {
+        const startX = plan.magnitude ? textX - textWidth(ctx, variant, shown) : textX
+        ctx.fillStyle = pal.findHitInk
+        let from = 0
+        while (true) {
+          const hitAt = shownLower.indexOf(findNeedle, from)
+          if (hitAt === -1) break
+          const preW = hitAt > 0 ? ctx.measureText(shown.slice(0, hitAt)).width : 0
+          ctx.fillText(shown.slice(hitAt, hitAt + findNeedle.length), startX + preW, y + textBase)
+          from = hitAt + findNeedle.length
+        }
+      }
+      if (isFindHit) {
+        const bw = isCurrentHit ? 2 : 1
+        ctx.strokeStyle = isCurrentHit ? pal.findBorderActive : pal.findBorder
+        ctx.lineWidth = bw
+        ctx.strokeRect(plan.x + bw / 2, y + bw / 2, view.width - bw, rowHeight - 1 - bw)
+      }
       if (plan.fk) {
         // The dashed underline sits on the text baseline, two pixels
         // below it (the DOM's underline-offset-2).
@@ -766,30 +816,6 @@ function draw(): void {
     ctx.fillRect(paneRight, 0, 4, height)
   }
 
-  // Layer 8 — the reveal flash's 900 ms keyframe: rise to the peak
-  // over the first quarter, then fall toward transparent on the same
-  // per-segment ease-out the CSS keyframes interpolate with.
-  if (flashUntil > 0) {
-    const elapsed = FLASH_MS - (flashUntil - performance.now())
-    const alpha =
-      elapsed < FLASH_MS / 4
-        ? easeOut(elapsed / (FLASH_MS / 4))
-        : 1 - easeOut(Math.min(1, (elapsed - FLASH_MS / 4) / ((FLASH_MS * 3) / 4)))
-    if (alpha > 0) {
-      ctx.globalAlpha = alpha
-      ctx.fillStyle = pal.flashPeak
-      if (flashRow >= 0) {
-        const y = flashRow * ROW_HEIGHT - scrollTop
-        if (y + ROW_HEIGHT > 0 && y < height && span > 0)
-          ctx.fillRect(0, y, span, ROW_HEIGHT - 1)
-      }
-      if (flashColumn) {
-        const plan = plans.find((p) => p.view.column.name === flashColumn)
-        if (plan && plan.vw > 0 && plan.left < width) ctx.fillRect(plan.left, 0, plan.vw, height)
-      }
-      ctx.globalAlpha = 1
-    }
-  }
 }
 
 // --- wiring -------------------------------------------------------------
@@ -816,7 +842,6 @@ watch(
 
 onBeforeUnmount(() => {
   if (raf) cancelAnimationFrame(raf)
-  if (flashRaf) cancelAnimationFrame(flashRaf)
   if (observed) observed.removeEventListener('scroll', schedule)
   observer?.disconnect()
   themeObserver?.disconnect()
@@ -847,6 +872,6 @@ onBeforeUnmount(() => {
     <div class="bg-muted/50" data-pal="moved"></div>
     <div class="bg-muted/40" data-pal="hovered"></div>
     <div class="bg-muted/30" data-pal="zebra"></div>
-    <div class="bg-success/12" data-pal="changed"></div>
+    <div class="bg-warning/8" data-pal="changed"></div>
   </div>
 </template>

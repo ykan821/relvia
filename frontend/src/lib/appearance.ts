@@ -447,3 +447,95 @@ export function setThemeChoice(choice: ThemeChoice): void {
   }
   apply()
 }
+
+/** Corner radius tiers: standard (0/4/8, default) and compact (0/2/4).
+ *  Tabs stay square-cut in both modes. */
+export type RadiusMode = 'standard' | 'compact'
+
+const RADIUS_KEY = 'relvia.radius'
+
+function initialRadius(): RadiusMode {
+  if (typeof localStorage === 'undefined') return 'standard'
+  const saved = localStorage.getItem(RADIUS_KEY)
+  return saved === 'compact' ? 'compact' : 'standard'
+}
+
+const radiusMode = ref<RadiusMode>(initialRadius())
+
+function applyRadius(): void {
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement.style
+    if (radiusMode.value === 'compact') {
+      root.setProperty('--radius', '0.125rem')
+      root.setProperty('--radius-md', '0.25rem')
+      root.setProperty('--radius-lg', '0.25rem')
+    } else {
+      root.removeProperty('--radius')
+      root.removeProperty('--radius-md')
+      root.removeProperty('--radius-lg')
+    }
+  }
+  if (typeof localStorage !== 'undefined') localStorage.setItem(RADIUS_KEY, radiusMode.value)
+}
+
+export function useRadiusMode() {
+  applyRadius()
+  return {
+    radiusMode,
+    setRadiusMode: (next: RadiusMode) => {
+      radiusMode.value = next
+      applyRadius()
+    },
+  }
+}
+
+/** Interface density tiers: 24 / 28 (default) / 32px. Moves row height
+ *  and chrome rhythm together without changing font sizes. */
+export type Density = 'compact' | 'standard' | 'comfortable'
+
+export const DENSITY_ROW_HEIGHT: Record<Density, number> = {
+  compact: 24,
+  standard: 28,
+  comfortable: 32,
+}
+
+const DENSITY_CHROME_REM: Record<Density, string | null> = {
+  compact: '1.5rem',
+  standard: null,
+  comfortable: '2rem',
+}
+
+const DENSITY_KEY = 'relvia.density'
+
+function initialDensity(): Density {
+  if (typeof localStorage === 'undefined') return 'standard'
+  const saved = localStorage.getItem(DENSITY_KEY)
+  if (saved === 'compact' || saved === 'standard' || saved === 'comfortable') return saved
+  return 'standard'
+}
+
+const density = ref<Density>(initialDensity())
+
+export const densityRowHeight = computed(() => DENSITY_ROW_HEIGHT[density.value])
+
+function applyDensity(): void {
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement.style
+    const rem = DENSITY_CHROME_REM[density.value]
+    if (rem) root.setProperty('--chrome-height', rem)
+    else root.removeProperty('--chrome-height')
+  }
+  if (typeof localStorage !== 'undefined') localStorage.setItem(DENSITY_KEY, density.value)
+}
+
+export function useDensity() {
+  applyDensity()
+  return {
+    density,
+    densityRowHeight,
+    setDensity: (next: Density) => {
+      density.value = next
+      applyDensity()
+    },
+  }
+}

@@ -594,14 +594,6 @@ function onGripPointerDown(event: PointerEvent, rowId: number): void {
     endGripDrag = null
     edit.endGesture('draft') // the drag's one action is committed here
     edit.releasePlan() // the gesture's one replan
-    // The settle cue on top of the slide: the row in its new position
-    // breathes once (the reveal language, viewport untouched) while
-    // its siblings finished their position-swap glide via
-    // withSlotSlide above.
-    if (travelled) {
-      const index = edit.draft.value.findIndex((row) => row.id === rowId)
-      if (index >= 0) fieldsGridEl.value?.flashRow(index)
-    }
   }
   endGripDrag = up
   window.addEventListener('pointermove', move)
