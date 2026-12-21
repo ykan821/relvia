@@ -22,6 +22,7 @@ export default {
     openInTab: '在新标签页打开',
     close: '关闭',
     copy: '复制',
+    allTabs: '所有标签页',
     tabMenu: {
       closeOthers: '关闭其他标签',
       closeRight: '关闭右侧标签',

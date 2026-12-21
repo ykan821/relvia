@@ -42,7 +42,7 @@ watch(
       :ref="(el) => setItem(el, index)"
       type="button"
       tabindex="-1"
-      class="block w-full cursor-pointer truncate rounded px-1.5 py-1 text-left font-mono text-3xs text-foreground hover:bg-foreground/5"
+      class="block w-full cursor-pointer truncate rounded px-1.5 py-1 text-left font-mono text-3xs text-foreground hover:bg-accent"
       :class="index === highlighted ? 'bg-accent' : ''"
       @click="emit('pick', option)"
     >

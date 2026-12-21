@@ -294,7 +294,7 @@ onBeforeUnmount(() => {
             >
               <TableIcon
                 v-if="item.kind === 'table'"
-                class="size-3 shrink-0 text-muted-foreground"
+                class="size-3 shrink-0 text-(--icon-table)"
               />
               <PlugZap
                 v-else-if="item.kind === 'connection'"

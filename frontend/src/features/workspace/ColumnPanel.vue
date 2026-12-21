@@ -187,13 +187,15 @@ const editMenu = ref<{ x: number; y: number } | null>(null)
     :style="{ width: panelWidth }"
   >
     <div class="mx-1.5 mt-1.5 mb-1 flex items-center gap-1.5">
-      <div class="flex min-w-0 flex-1 items-center gap-1.5 rounded border border-border bg-card px-1.5 py-1">
-        <Search class="size-2.5 shrink-0 text-muted-foreground/60" />
+      <div
+        class="flex h-(--chrome-control) min-w-0 flex-1 items-center gap-1.5 rounded border border-border bg-card px-2 transition-colors focus-within:border-ring"
+      >
+        <Search class="size-3 shrink-0 text-muted-foreground" />
         <UiInput
           ref="searchField"
           v-model="search"
           bare
-          class="w-full"
+          class="h-full w-full"
           spellcheck="false"
           :placeholder="t('toolbar.searchColumns')"
           @contextmenu.prevent.stop="editMenu = { x: $event.clientX, y: $event.clientY }"

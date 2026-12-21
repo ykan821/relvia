@@ -978,13 +978,16 @@ function stickyRowStyle(row: TreeRow): Record<string, string> {
 }
 
 /** Slot for a non-pinnable row (group, table, column): absolute
- *  position by row index, one rem indent step per level. */
+ *  position by row index across the panel's full width — the depth
+ *  indent is padding, so hover and selection states read as one
+ *  whole row. */
 function rowStyle(row: TreeRow, index: number): Record<string, string> {
   return {
     top: `${index * rowHeightPx.value}px`,
-    left: `${row.depth}rem`,
+    left: '0',
     right: '0',
     height: `${rowHeightPx.value}px`,
+    paddingLeft: `calc(${row.depth}rem + 6px)`,
   }
 }
 
@@ -2145,32 +2148,36 @@ function openExportFromMenu(): void {
          aligns with the workspace query strip (baseline 2); the tree
          mirrors typed queries into the input; Esc clears (from either
          surface) -->
-    <div class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border px-2">
-      <Search class="size-3 shrink-0 text-muted-foreground" />
-      <input
-        ref="searchInput"
-        :value="query"
-        :placeholder="t('schemaTree.searchPlaceholder')"
-        class="h-full min-w-0 flex-1 bg-transparent text-2xs outline-none placeholder:text-muted-foreground/60"
-        @input="onSearchInput"
-        @keydown="onSearchKeydown"
-      />
-      <!-- hit counter for the filtered walk: position / total -->
-      <span
-        v-if="query"
-        aria-live="polite"
-        class="shrink-0 text-3xs tabular-nums text-muted-foreground"
+    <div class="flex h-(--chrome-row) shrink-0 items-center gap-1 border-b border-border px-2">
+      <div
+        class="flex h-(--chrome-control) min-w-0 flex-1 items-center gap-1.5 rounded border border-border bg-card px-2 transition-colors focus-within:border-ring"
       >
-        {{ walkIndex }}/{{ walkRows.length }}
-      </span>
-      <button
-        v-if="query"
-        class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-        :title="t('schemaTree.searchClear')"
-        @click="onSearchClear"
-      >
-        <X class="size-3" />
-      </button>
+        <Search class="size-3 shrink-0 text-muted-foreground" />
+        <input
+          ref="searchInput"
+          :value="query"
+          :placeholder="t('schemaTree.searchPlaceholder')"
+          class="h-full min-w-0 flex-1 bg-transparent text-2xs outline-none placeholder:text-muted-foreground/60"
+          @input="onSearchInput"
+          @keydown="onSearchKeydown"
+        />
+        <!-- hit counter for the filtered walk: position / total -->
+        <span
+          v-if="query"
+          aria-live="polite"
+          class="shrink-0 text-3xs tabular-nums text-muted-foreground"
+        >
+          {{ walkIndex }}/{{ walkRows.length }}
+        </span>
+        <button
+          v-if="query"
+          class="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+          :title="t('schemaTree.searchClear')"
+          @click="onSearchClear"
+        >
+          <X class="size-2.5" />
+        </button>
+      </div>
       <button
         class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
         :title="t('relations.title')"

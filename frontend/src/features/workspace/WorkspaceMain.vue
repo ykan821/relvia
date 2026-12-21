@@ -5,10 +5,26 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { LocateFixed, Network, PencilRuler, SquareCode, X } from 'lucide-vue-next'
+import {
+  Check,
+  List,
+  LocateFixed,
+  Network,
+  PencilRuler,
+  SquareCode,
+  Table as TableIcon,
+  X,
+} from 'lucide-vue-next'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
-import { DropdownMenuItem } from 'reka-ui'
+import {
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuPortal,
+  DropdownMenuRoot,
+  DropdownMenuTrigger,
+} from 'reka-ui'
+import { MENU_CARD_CLASS } from '@/components/ui/menuSurface'
 import UiPopoverItem from '@/components/ui/UiPopoverItem.vue'
 import UiPopoverMenu from '@/components/ui/UiPopoverMenu.vue'
 import { copyText } from '@/lib/clipboard'
@@ -206,61 +222,146 @@ function copyTabName(): void {
     <!-- tab strip -->
     <div
       v-if="workspace.tabs.length > 0"
-      ref="tabStrip"
-      class="tab-strip scrollbar-none relative flex h-(--chrome-row) shrink-0 gap-0.5 overflow-x-auto bg-(--head) px-1"
-      @wheel="onTabStripWheel"
-      @dblclick="onTabStripDblclick"
+      class="tab-strip relative flex h-(--chrome-row) shrink-0 items-center bg-(--head)"
     >
-      <button
-        v-for="(tab, index) in workspace.tabs"
-        :key="tab.id"
-        :data-tab-id="tab.id"
-        class="group relative flex shrink-0 cursor-pointer items-center gap-1 px-2 text-tree"
-        :class="[
-          tab.id === workspace.activeTabId
-            ? 'z-10 bg-card text-foreground shadow-1'
-            : 'text-muted-foreground hover:bg-foreground/5',
-          tab.id === draggingTabId ? 'bg-card shadow-2' : '',
-          workspace.tabStatus[tab.id]?.busy ? 'tab-busy' : '',
-        ]"
-        :style="
-          draggingTabId && tab.id !== draggingTabId
-            ? { order: index >= (insertBefore ?? Infinity) ? index + 1 : index }
-            : undefined
-        "
-        @pointerdown="onTabPress($event, tab)"
-        @click="workspace.activateTab(tab.id)"
-        @contextmenu.prevent="onTabContext(tab.id, $event)"
-        @mousedown.middle.prevent
-        @auxclick="onTabAuxClick($event, tab.id)"
-      >
-        <SquareCode v-if="tab.kind === 'query'" class="size-2.5 shrink-0 text-muted-foreground" />
-        <Network v-else-if="tab.kind === 'canvas'" class="size-2.5 shrink-0 text-muted-foreground" />
-        <!-- muted, not primary: the structure tab is a tool view beside
-             its data tab — the icon exists to tell the two apart -->
-        <PencilRuler v-else-if="tab.kind === 'structure'" class="size-2.5 shrink-0 text-muted-foreground" />
-        {{ tabTitle(tab) }}
-        <!-- dirty dot: staged edits live in this tab's buffer -->
-        <span
-          v-if="workspace.tabStatus[tab.id]?.pending"
-          class="size-1.5 shrink-0 rounded-full bg-success"
-        />
-        <span
-          data-tab-close
-          class="rounded p-0.5 opacity-0 hover:bg-foreground/5 group-hover:opacity-100"
-          @click.stop="requestCloseTab(tab.id)"
-        >
-          <X class="size-2.5" />
-        </span>
-      </button>
-      <!-- drop-slot placeholder: participates in the flex layout so
-           siblings reflow around it and can never overlap — a plain
-           gap (Chrome style: the opening, not an outline of it) -->
       <div
-        v-if="draggingTabId"
-        class="shrink-0"
-        :style="{ order: insertBefore ?? workspace.tabs.length, width: placeholderWidth + 'px' }"
-      />
+        ref="tabStrip"
+        class="scrollbar-none flex h-full min-w-0 flex-1 items-stretch overflow-x-auto"
+        @wheel="onTabStripWheel"
+        @dblclick="onTabStripDblclick"
+      >
+        <button
+          v-for="(tab, index) in workspace.tabs"
+          :key="tab.id"
+          :data-tab-id="tab.id"
+          class="group relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r border-border pl-3 pr-2 text-tree"
+          :class="[
+            tab.id === workspace.activeTabId
+              ? 'tab-active z-10 bg-card font-medium text-foreground'
+              : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
+            tab.id === draggingTabId ? 'bg-card shadow-2' : '',
+            workspace.tabStatus[tab.id]?.busy ? 'tab-busy' : '',
+          ]"
+          :style="
+            draggingTabId && tab.id !== draggingTabId
+              ? { order: index >= (insertBefore ?? Infinity) ? index + 1 : index }
+              : undefined
+          "
+          @pointerdown="onTabPress($event, tab)"
+          @click="workspace.activateTab(tab.id)"
+          @contextmenu.prevent="onTabContext(tab.id, $event)"
+          @mousedown.middle.prevent
+          @auxclick="onTabAuxClick($event, tab.id)"
+        >
+          <TableIcon
+            v-if="tab.kind === 'table'"
+            class="size-3 shrink-0 text-(--icon-table)"
+          />
+          <SquareCode
+            v-else-if="tab.kind === 'query'"
+            class="size-3 shrink-0 text-muted-foreground"
+          />
+          <Network
+            v-else-if="tab.kind === 'canvas'"
+            class="size-3 shrink-0 text-muted-foreground"
+          />
+          <!-- muted, not primary: the structure tab is a tool view beside
+               its data tab — the icon exists to tell the two apart -->
+          <PencilRuler
+            v-else-if="tab.kind === 'structure'"
+            class="size-3 shrink-0 text-muted-foreground"
+          />
+          {{ tabTitle(tab) }}
+          <!-- dirty dot shares the close-button slot: steady dot while
+               edits wait, swaps to the close affordance on hover -->
+          <span
+            data-tab-close
+            class="flex size-4 shrink-0 items-center justify-center rounded hover:bg-foreground/5"
+            :title="t('workspace.close')"
+            @click.stop="requestCloseTab(tab.id)"
+          >
+            <span
+              v-if="workspace.tabStatus[tab.id]?.pending"
+              class="size-1.5 rounded-full bg-success group-hover:hidden"
+            />
+            <X
+              class="size-2.5"
+              :class="
+                workspace.tabStatus[tab.id]?.pending
+                  ? 'hidden group-hover:block'
+                  : tab.id === workspace.activeTabId
+                    ? 'opacity-60 group-hover:opacity-100'
+                    : 'opacity-0 group-hover:opacity-100'
+              "
+            />
+          </span>
+        </button>
+        <!-- drop-slot placeholder: participates in the flex layout so
+             siblings reflow around it and can never overlap — a plain
+             gap (Chrome style: the opening, not an outline of it) -->
+        <div
+          v-if="draggingTabId"
+          class="shrink-0"
+          :style="{ order: insertBefore ?? workspace.tabs.length, width: placeholderWidth + 'px' }"
+        />
+      </div>
+
+      <DropdownMenuRoot>
+        <DropdownMenuTrigger as-child>
+          <button
+            type="button"
+            class="mx-1 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/50 data-[state=open]:bg-(--active-tint) data-[state=open]:text-(--label-accent)"
+            :title="t('workspace.allTabs')"
+            :aria-label="t('workspace.allTabs')"
+          >
+            <List class="size-3.5" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuContent as-child align="end" :side-offset="2">
+            <div :class="[MENU_CARD_CLASS, 'max-h-80 max-w-64 overflow-y-auto']">
+              <DropdownMenuItem
+                v-for="tab in workspace.tabs"
+                :key="tab.id"
+                as-child
+                @select="workspace.activateTab(tab.id)"
+              >
+                <UiPopoverItem>
+                  <span class="flex w-3 shrink-0 items-center justify-center text-foreground">
+                    <Check v-if="tab.id === workspace.activeTabId" class="size-2.5" />
+                  </span>
+                  <TableIcon
+                    v-if="tab.kind === 'table'"
+                    class="size-3 shrink-0 text-(--icon-table)"
+                  />
+                  <SquareCode
+                    v-else-if="tab.kind === 'query'"
+                    class="size-3 shrink-0 text-muted-foreground"
+                  />
+                  <Network
+                    v-else-if="tab.kind === 'canvas'"
+                    class="size-3 shrink-0 text-muted-foreground"
+                  />
+                  <PencilRuler
+                    v-else-if="tab.kind === 'structure'"
+                    class="size-3 shrink-0 text-muted-foreground"
+                  />
+                  <span
+                    class="min-w-0 flex-1 truncate"
+                    :class="tab.id === workspace.activeTabId ? 'font-medium text-foreground' : ''"
+                  >
+                    {{ tabTitle(tab) }}
+                  </span>
+                  <span
+                    v-if="workspace.tabStatus[tab.id]?.pending"
+                    class="size-1.5 shrink-0 rounded-full bg-success"
+                  />
+                </UiPopoverItem>
+              </DropdownMenuItem>
+            </div>
+          </DropdownMenuContent>
+        </DropdownMenuPortal>
+      </DropdownMenuRoot>
     </div>
 
     <!-- tab context menu -->

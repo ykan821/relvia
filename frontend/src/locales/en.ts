@@ -22,6 +22,7 @@ export default {
     openInTab: 'Open in a New Tab',
     close: 'Close',
     copy: 'Copy',
+    allTabs: 'All Tabs',
     tabMenu: {
       closeOthers: 'Close Other Tabs',
       closeRight: 'Close Tabs to the Right',

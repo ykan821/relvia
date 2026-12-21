@@ -313,6 +313,16 @@ html,
   box-shadow: inset 0 -1px 0 var(--seam);
 }
 
+.tab-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--primary);
+}
+
 .tab-busy {
   overflow: hidden;
 }
