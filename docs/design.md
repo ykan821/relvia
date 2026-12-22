@@ -98,7 +98,7 @@
 
 ### 补全弹窗契约
 
-`FilterBar` 补全与编辑器补全共享同一视觉契约：`rounded-md` 卡片（border + `shadow-2`）、内嵌圆角条目、`accent` 选中态、`sans` 字体（`mono` 只属于编辑器内容）、`max-h 14rem`。两者底色均取实色、不入毛玻璃轻浮层：查询栏补全取次级面（`bg-(--head)`），编辑器补全取浮层面（`--popover`）。
+`FilterBar` 补全与编辑器补全共享同一视觉契约：`rounded-md` 卡片（border + `shadow-2`）、内嵌圆角条目、`accent` 选中态、`sans` 字体（`mono` 只属于编辑器内容）、`max-h 14rem`。两种补全面板均使用不透明的浮层背景色（`--popover`）。
 
 ## 4. 节奏与图标
 

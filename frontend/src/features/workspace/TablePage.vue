@@ -1269,14 +1269,14 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="relative flex min-h-0 min-w-0 flex-1 flex-col bg-card">
+  <div class="@container relative flex min-h-0 min-w-0 flex-1 flex-col bg-card">
     <!-- query strip: WHERE filter and table-level actions share one row
          (filter -> Run/Stop -> hairline -> Columns -> Export). Avoids
          overflow-x clipping so the completion popover clears the strip
          freely; only the Run/Stop button lifts above the busy overlay so
          the WHERE field stays covered while loading. -->
     <div
-      class="flex h-(--chrome-row) shrink-0 items-center gap-2 border-b border-border bg-card px-2"
+      class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border bg-card px-2"
     >
       <FilterBar
         ref="filterBarEl"
@@ -1301,7 +1301,10 @@ onMounted(async () => {
         @click="stopPaint ? cancelLoad() : filterBarEl?.run()"
       >
         <component :is="stopPaint ? CircleStop : Play" class="size-3" />
-        {{ stopPaint ? t('workspace.stop') : t('filter.run') }}
+        <span class="grid">
+          <span class="col-start-1 row-start-1" :class="{ invisible: stopPaint }">{{ t('filter.run') }}</span>
+          <span class="col-start-1 row-start-1" :class="{ invisible: !stopPaint }">{{ t('workspace.stop') }}</span>
+        </span>
       </UiButton>
 
       <div class="h-4 w-px shrink-0 bg-border" />
@@ -1316,12 +1319,15 @@ onMounted(async () => {
           variant="ghost"
           size="sm"
           class="h-(--chrome-control)"
-          :class="columnsPanel ? 'bg-foreground/5 text-foreground' : ''"
+          :pressed="columnsPanel"
+          :aria-pressed="columnsPanel"
+          :title="t('toolbar.columns')"
+          :aria-label="t('toolbar.columns')"
           :disabled="!result"
           @click="onColumnsClick"
         >
           <Columns3 class="size-3" />
-          {{ t('toolbar.columns') }}
+          <span class="@max-[28rem]:hidden">{{ t('toolbar.columns') }}</span>
         </UiButton>
 
         <!-- export: data leaving the app, not a view toggle on the
@@ -1332,10 +1338,12 @@ onMounted(async () => {
           size="sm"
           class="h-(--chrome-control)"
           :disabled="loading"
+          :title="t('export.menuTitle')"
+          :aria-label="t('export.menuTitle')"
           @click="openExportWizard"
         >
           <FileOutput class="size-3" />
-          {{ t('export.menuTitle') }}
+          <span class="@max-[28rem]:hidden">{{ t('export.menuTitle') }}</span>
         </UiButton>
       </div>
     </div>
@@ -1597,12 +1605,13 @@ onMounted(async () => {
       :y="headerMenu?.y ?? 0"
       @close="headerMenu = null"
     >
-      <div class="mb-1 flex items-center justify-between">
+      <div class="mb-1 grid grid-cols-3 gap-0.5">
         <button
           v-for="option in sortOptions"
           :key="option.label"
           :title="option.label"
-          class="flex h-6 cursor-pointer items-center gap-1 rounded px-2 text-muted-foreground hover:bg-foreground/5"
+          :aria-pressed="sortDirOf(headerMenu?.column) === option.dir"
+          class="flex h-6 cursor-pointer items-center justify-center gap-1 rounded px-1 text-muted-foreground hover:bg-foreground/5"
           :class="sortDirOf(headerMenu?.column) === option.dir ? 'bg-primary/10 text-primary' : ''"
           @click="pickSort(option.dir)"
         >

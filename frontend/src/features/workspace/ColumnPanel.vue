@@ -25,6 +25,7 @@ import UiIconButton from '@/components/ui/UiIconButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiEditMenu from '@/components/ui/UiEditMenu.vue'
 import { applyOrder } from '@/components/grid/columnSizing'
+import { escapePatternText } from '@/lib/searchCore'
 import { usePanelRowDrag } from './usePanelRowDrag'
 
 const props = defineProps<{
@@ -69,6 +70,11 @@ const emit = defineEmits<{
 const { t, locale } = useI18n()
 
 const search = ref('')
+const highlightPattern = computed(() => {
+  // Column search treats spaces, % and * literally.
+  const text = escapePatternText(search.value.trim()).replaceAll('*', '\\*')
+  return text ? new RegExp(`(${text})`, 'id') : null
+})
 const matches = computed(() => {
   const ordered = applyOrder(props.columns, props.columnOrder ?? null)
   const needle = search.value.trim().toLowerCase()
@@ -254,7 +260,7 @@ const editMenu = ref<{ x: number; y: number } | null>(null)
       <div
         v-for="(column, index) in matches"
         :key="column.name"
-        v-memo="[column, index, draggingName, hiddenSet, pinnedSet, relationSet, sort, locale, columnDetails?.column === column]"
+        v-memo="[column, index, highlightPattern, draggingName, hiddenSet, pinnedSet, relationSet, sort, locale, columnDetails?.column === column]"
         :data-col-name="column.name"
         :style="draggingName ? { order: index + 1 } : undefined"
         class="group flex w-full shrink-0 cursor-pointer select-none items-center gap-1.5 rounded px-1.5 py-1.5 text-left hover:bg-foreground/5 focus-within:bg-foreground/5"
@@ -295,7 +301,7 @@ const editMenu = ref<{ x: number; y: number } | null>(null)
           @blur="hideColumnDetails"
           @keydown.esc="hideColumnDetails"
         >
-          <UiColumnLabel :column="column">
+          <UiColumnLabel :column="column" :highlight-pattern="highlightPattern">
             <Link2 v-if="relationSet.has(column.name)" class="size-3 shrink-0 text-primary" />
           </UiColumnLabel>
         </button>
@@ -305,7 +311,7 @@ const editMenu = ref<{ x: number; y: number } | null>(null)
           size="xs"
           data-row-action
           class="shrink-0"
-          :class="sortStateOf(column.name) ? 'text-foreground' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
+          :class="sortStateOf(column.name) ? 'text-primary' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
           :icon="sortStateOf(column.name) === 'asc' ? ArrowUp : sortStateOf(column.name) === 'desc' ? ArrowDown : ArrowUpDown"
           :title="sortStateOf(column.name) === 'asc'
             ? t('headerMenu.sortDesc')

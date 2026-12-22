@@ -10,10 +10,12 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { KeyRound, Link2 } from 'lucide-vue-next'
+import { Filter, Link2 } from 'lucide-vue-next'
 import { ComboboxContent, ComboboxInput, ComboboxItem, ComboboxRoot } from 'reka-ui'
 import { highlightSpans, validateWhere, type HighlightSpan, type ParseFailure } from './whereParser'
 import type { ColumnMeta } from '@/api/metadata'
+import { highlightRegExp } from '@/lib/searchCore'
+import UiColumnLabel from '@/components/ui/UiColumnLabel.vue'
 import UiEditMenu from '@/components/ui/UiEditMenu.vue'
 import { OPTION_HEADER_CLASS, OPTION_ROW_CLASS, useListHoverGuard } from '@/components/ui/optionRow'
 import { useWhereCompletion } from './useWhereCompletion'
@@ -142,6 +144,7 @@ watch(
 defineExpose({ run })
 
 const relationSet = computed(() => new Set(props.relationColumns))
+const highlightPattern = computed(() => highlightRegExp(session.word))
 const onListPointerMove = useListHoverGuard()
 
 // --- syntax highlight: transparent input text over a colored backdrop
@@ -200,49 +203,51 @@ function onInputContext(event: MouseEvent): void {
         @keydown.capture="onBeforeInputKeys"
         @pointerleave="onWalkLeave"
       >
-        <div
-          class="relative flex h-(--chrome-control) min-w-0 flex-1 items-center rounded border border-border bg-card px-1.5 focus-within:border-ring"
+        <label
+          class="relative flex h-(--chrome-control) min-w-0 flex-1 cursor-text items-center rounded border border-border bg-card px-1.5 focus-within:border-ring"
         >
-          <ComboboxInput v-model="draft" as-child>
-            <input
-              ref="inputEl"
-              class="h-full min-w-0 flex-1 bg-transparent font-mono text-xs caret-foreground outline-none selection:bg-primary/30"
-              :class="composing ? 'text-foreground' : 'text-transparent'"
-              spellcheck="false"
-              @keydown="onKeydown"
-              @input="onCaret"
-              @click="onCaret"
-              @focus="onFocus"
-              @scroll="syncBackdropScroll"
-              @compositionstart="composing = true"
-              @compositionend="composing = false"
-              @contextmenu.prevent.stop="onInputContext"
-            />
-          </ComboboxInput>
-          <!-- colored backdrop: mirrors the input's font and padding so
-                 the mono glyphs align; hidden during IME composition. -->
-          <div
-            v-if="!composing && draft !== ''"
-            ref="backdropEl"
-            aria-hidden="true"
-            class="pointer-events-none absolute inset-y-0 right-1.5 left-1.5 flex items-center overflow-hidden font-mono text-xs whitespace-pre"
-          >
+          <Filter class="mr-1.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span class="relative flex h-full min-w-0 flex-1 overflow-hidden">
+            <ComboboxInput v-model="draft" as-child>
+              <input
+                ref="inputEl"
+                :aria-label="t('cellMenu.filter')"
+                class="h-full min-w-0 flex-1 bg-transparent font-mono text-xs caret-foreground outline-none selection:bg-primary/30"
+                :class="composing ? 'text-foreground' : 'text-transparent'"
+                spellcheck="false"
+                @keydown="onKeydown"
+                @input="onCaret"
+                @click="onCaret"
+                @focus="onFocus"
+                @scroll="syncBackdropScroll"
+                @compositionstart="composing = true"
+                @compositionend="composing = false"
+                @contextmenu.prevent.stop="onInputContext"
+              />
+            </ComboboxInput>
+            <!-- colored backdrop: mirrors the input's font and padding so
+                   the mono glyphs align; hidden during IME composition. -->
             <span
-              v-for="(span, index) in highlightSegments"
-              :key="index"
-              :class="spanClass(span)"
-              >{{ span.text }}</span
+              v-if="!composing && draft !== ''"
+              ref="backdropEl"
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-y-0 left-0 flex w-max items-center font-mono text-xs whitespace-pre"
             >
-          </div>
-
-          <!-- run sits beside this field in the host query strip -->
-        </div>
+              <span
+                v-for="(span, index) in highlightSegments"
+                :key="index"
+                :class="spanClass(span)"
+                >{{ span.text }}</span
+              >
+            </span>
+          </span>
+        </label>
 
         <!-- completion popup: anchored below the field; the primitive
                owns the mount (Presence on `open`), the outside-press/Esc
                dismissal and the listbox ARIA. -->
         <ComboboxContent
-          class="absolute top-full left-0 z-40 mt-1 w-72 rounded-md border border-border bg-(--head) p-1 text-2xs shadow-2"
+          class="absolute top-full left-0 z-40 mt-1 w-72 max-w-[calc(100cqw-1rem)] rounded-md border border-border bg-popover p-1 text-2xs shadow-2"
           @pointermove.capture="onListPointerMove"
         >
           <div :class="[OPTION_HEADER_CLASS, 'border-b border-border']">
@@ -262,32 +267,35 @@ function onInputContext(event: MouseEvent): void {
                 @select.prevent="pick(operator.insert, true)"
               >
                 <span class="font-mono font-semibold">{{ operator.insert }}</span>
-                <span class="ml-auto text-3xs text-muted-foreground">{{ t(operator.label) }}</span>
+                <span class="ml-auto max-w-[40%] truncate text-3xs text-muted-foreground" :title="t(operator.label)">
+                  {{ t(operator.label) }}
+                </span>
               </ComboboxItem>
             </template>
-            <!-- column items -->
+            <!-- Keep all options available to keyboard navigation while the
+                 browser skips layout and paint for distant rows. -->
             <template v-else>
               <ComboboxItem
                 v-for="column in columnMatches"
                 :key="column.name"
+                v-memo="[column, highlightPattern, relationSet]"
                 :value="column.name"
+                :text-value="column.name"
+                class="[content-visibility:auto] [contain-intrinsic-block-size:auto_1.75rem]"
                 :class="OPTION_ROW_CLASS"
                 @mousedown.left.prevent
                 @select.prevent="onColumnSelect($event, column)"
               >
-                <KeyRound v-if="column.is_primary" class="size-3 shrink-0 text-warning-text" />
-                <Link2
-                  v-else-if="relationSet.has(column.name)"
-                  class="size-3 shrink-0 text-primary"
-                />
-                <span
-                  class="min-w-0 flex-1 truncate font-mono"
-                  :class="column.is_primary ? 'font-semibold' : ''"
+                <UiColumnLabel
+                  :column="column"
+                  :highlight-pattern="highlightPattern"
+                  class="flex-1"
                   :title="column.name"
-                  >{{ column.name }}</span
                 >
+                  <Link2 v-if="relationSet.has(column.name)" class="size-3 shrink-0 text-primary" />
+                </UiColumnLabel>
                 <span
-                  class="ml-auto max-w-[40%] shrink-0 truncate font-mono text-3xs text-muted-foreground"
+                  class="ml-auto max-w-[40%] shrink-0 truncate text-3xs text-muted-foreground"
                   :title="column.type"
                   >{{ column.type }}</span
                 >

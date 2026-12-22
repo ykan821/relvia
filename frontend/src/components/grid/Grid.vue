@@ -2277,29 +2277,29 @@ defineExpose({
           @dblclick="autofitColumn(view.column)"
           @contextmenu.prevent.stop="onHeaderContext($event, view.column.name)"
         >
-          <div class="truncate" :class="headerLines ? 'h-5 leading-5' : 'h-7 leading-7'">
-            {{ headerLabels?.[view.column.name] ?? view.column.name }}
-            <!-- pinned marker: state the eye can find without scrolling —
-                 the pane's shadow only draws while the grid scrolls -->
-            <Pin
-              v-if="view.pinned"
-              class="ml-0.5 inline size-2.5 text-muted-foreground/70"
-              :title="t('headerMenu.unfreeze')"
-            />
-            <span
-              v-if="headerDecorations(view.index).includes('primary-key')"
-              class="ml-0.5 rounded bg-warning/12 px-1 text-4xs font-semibold text-warning-text"
-            >
-              PK
-            </span>
-            <!-- active sort indicator (the menu segment shows the full state) -->
-            <ArrowUp
-              v-if="sort && sort.column === view.column.name && sort.dir === 'asc'"
-              class="ml-0.5 inline size-2.5 text-muted-foreground"
-            />
-            <ArrowDown
-              v-else-if="sort && sort.column === view.column.name && sort.dir === 'desc'"
-              class="ml-0.5 inline size-2.5 text-muted-foreground"
+          <div class="flex items-center gap-0.5" :class="headerLines ? 'h-5 leading-5' : 'h-7 leading-7'">
+            <div class="min-w-0 flex-1 truncate" :title="headerLabels?.[view.column.name] ?? view.column.name">
+              {{ headerLabels?.[view.column.name] ?? view.column.name }}
+              <!-- pinned marker: state the eye can find without scrolling —
+                   the pane's shadow only draws while the grid scrolls -->
+              <Pin
+                v-if="view.pinned"
+                class="ml-0.5 inline size-2.5 text-muted-foreground/70"
+                :title="t('headerMenu.unfreeze')"
+              />
+              <span
+                v-if="headerDecorations(view.index).includes('primary-key')"
+                class="ml-0.5 rounded bg-warning/12 px-1 text-4xs font-semibold text-warning-text"
+              >
+                PK
+              </span>
+            </div>
+            <component
+              :is="sort.dir === 'asc' ? ArrowUp : ArrowDown"
+              v-if="sort && sort.column === view.column.name"
+              class="size-3 shrink-0 text-primary"
+              :aria-label="sort.dir === 'asc' ? t('headerMenu.sortAsc') : t('headerMenu.sortDesc')"
+              role="img"
             />
           </div>
           <!-- extra lines in quiet small text: the type and the
