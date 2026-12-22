@@ -510,8 +510,9 @@ function isFocusedCell(row: number, column: number): boolean {
   return cell !== null && cell.row === row && cell.column === column
 }
 
-/** DOM controls match the canvas focusTint for text cells. */
-const FOCUS_CELL_TINT = 'bg-primary/25'
+/** Draw inside the cell so focus never changes its size or clips a neighbour. */
+const FOCUS_CELL_OUTLINE = 'outline outline-primary -outline-offset-1'
+const FOCUS_CELL_TINT = `bg-primary/25 ${FOCUS_CELL_OUTLINE}`
 
 /** True when a focus destination lies inside the session's own
  *  surfaces — the viewport or a teleported overlay (the panel, the
@@ -1491,6 +1492,9 @@ let renderedRange = { start: 0, end: 0 }
 function onScroll(): void {
   const element = viewport.value
   if (!element) return
+  if (revealedColumn.value && revealedColumn.value.left !== element.scrollLeft) {
+    revealedColumn.value = null
+  }
   // The render window is this ref's only reactive consumer, and it
   // moves per column window — write the position only when the window
   // actually shifts, so the between-window frames stay pure compositor
@@ -1543,17 +1547,27 @@ function onHandleDown(event: PointerEvent, row: number): void {
   emit('handlePress', row, event)
 }
 
-// The column panel's locate: bring one column fully into view after
-// the jump.
+const revealedColumn = ref<{ name: string; left: number; id: number } | null>(null)
+const revealedView = computed(() => {
+  const reveal = revealedColumn.value
+  return reveal && gridCells.value.find(view => view.column.name === reveal.name)
+})
+let revealId = 0
+
 function revealColumn(name: string): void {
+  cancelAnimationFrame(revealRaf)
+  revealAbort?.abort()
+  revealedColumn.value = null
   const slot = shownColumns.value.findIndex(({ column }) => column.name === name)
   const element = viewport.value
   if (slot === -1 || !element) return
-  // A pinned column is always in view — nothing to scroll.
-  if (slot < pinnedCount.value) return
+  // Start the pulse on arrival, including columns already in view.
+  const flashColumn = () => {
+    revealedColumn.value = { name, left: element.scrollLeft, id: ++revealId }
+  }
   const target = columnScrollTarget(element, slot)
-  if (target !== element.scrollLeft) animateScroll(element, target)
-  else element.scrollLeft = target
+  if (target !== element.scrollLeft) animateScroll(element, target, flashColumn)
+  else flashColumn()
 }
 
 let revealRaf = 0
@@ -1564,9 +1578,7 @@ let revealRaf = 0
  *  wins. */
 let revealAbort: AbortController | null = null
 
-function animateScroll(element: HTMLElement, target: number, onArrive?: () => void): void {
-  cancelAnimationFrame(revealRaf)
-  revealAbort?.abort()
+function animateScroll(element: HTMLElement, target: number, onArrive: () => void): void {
   const abort = new AbortController()
   revealAbort = abort
   let last = performance.now()
@@ -1581,12 +1593,16 @@ function animateScroll(element: HTMLElement, target: number, onArrive?: () => vo
     const stalled = Math.abs(element.scrollLeft - before) < 0.5
     if (stalled || Math.abs(target - element.scrollLeft) < 1) {
       element.scrollLeft = target
-      onArrive?.()
+      abort.abort()
+      onArrive()
       return
     }
     revealRaf = requestAnimationFrame(step)
   }
-  const cancel = (): void => cancelAnimationFrame(revealRaf)
+  const cancel = (): void => {
+    cancelAnimationFrame(revealRaf)
+    abort.abort()
+  }
   element.addEventListener('pointerdown', cancel, { once: true, signal: abort.signal })
   element.addEventListener('wheel', cancel, { once: true, passive: true, signal: abort.signal })
   revealRaf = requestAnimationFrame(step)
@@ -1594,6 +1610,7 @@ function animateScroll(element: HTMLElement, target: number, onArrive?: () => vo
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(revealRaf)
+  revealAbort?.abort()
 })
 
 /** The row stripe's paint: one class per resolved tone — the focused
@@ -2300,6 +2317,18 @@ defineExpose({
           >
             {{ columnComments?.[view.column.name] ?? '' }}
           </div>
+          <span
+            v-if="revealedColumn && revealedColumn.name === view.column.name"
+            :key="revealedColumn.id"
+            aria-hidden="true"
+            class="column-flash pointer-events-none absolute inset-0"
+            @animationend="revealedColumn = null"
+          />
+          <span
+            v-if="focusedCell?.column === view.index"
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-primary"
+          />
           <!-- resize handle: drag to resize (double-click anywhere on
                the header fits the column — see the header's own binding) -->
           <span
@@ -2449,6 +2478,16 @@ defineExpose({
           :find-query="findQuery"
           :active-find-cell="activeFindCell"
         />
+        <div
+          v-if="revealedView && revealedColumn"
+          :key="revealedColumn.id"
+          aria-hidden="true"
+          class="column-flash pointer-events-none absolute inset-y-0"
+          :style="{
+            left: (revealedView.left + (revealedView.pinned ? revealedColumn.left : 0)) + 'px',
+            width: revealedView.width + 'px',
+          }"
+        />
         <!-- Icon and checkbox cells ride the DOM above the bitmap: the
              control and the glyph stay components, the bitmap paints
              nothing under them. The pinned layer counter-translates
@@ -2506,6 +2545,7 @@ defineExpose({
             class="h-full shrink-0 truncate"
             :class="[
               editorCell.pinned ? 'sticky z-10' : 'absolute top-0',
+              !editing ? FOCUS_CELL_OUTLINE : '',
               headerDragged === editorCell.column.name ? 'z-10' : '',
               editorCell.left > 0 ? 'border-l border-transparent' : '',
               !dragArmed ? 'pointer-events-auto' : '',
@@ -2536,7 +2576,7 @@ defineExpose({
                     (editResolution === 'invalid'
                       ? 'ring-error'
                       : editDiverged
-                        ? 'ring-success'
+                        ? 'ring-warning'
                         : 'ring-primary')
                   : 'opacity-0',
                 // the focused cell must not shift the glyphs: numeric

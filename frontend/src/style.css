@@ -394,6 +394,17 @@ body {
   background-color: var(--background);
 }
 
+/* A translucent overlay keeps frozen headers and canvas text visible. */
+.column-flash {
+  background-color: var(--primary);
+  animation: column-flash 900ms ease-out both;
+}
+
+@keyframes column-flash {
+  0%, 100% { opacity: 0; }
+  25% { opacity: 0.24; }
+}
+
 /* Desktop convention: keyboard navigation draws no focus outline —
    mouse is the primary input. Inputs keep their own focus styling
    (caret, focus-within ring), which is interaction feedback, not

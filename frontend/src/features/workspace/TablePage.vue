@@ -736,7 +736,7 @@ function onPanelLocate(name: string): void {
     next.delete(name)
     hiddenColumns.value = next
   }
-  dataTableEl.value?.revealColumn(name)
+  void nextTick(() => dataTableEl.value?.revealColumn(name))
 }
 
 // --- the locate strip: find a value in the loaded rows (Ctrl+F while
@@ -956,6 +956,13 @@ function openExportWizard(): void {
 // height (ColumnPanel); changes are seen at once on the grid next to it.
 const columnsPanel = ref(false)
 const dataTableEl = useTemplateRef<InstanceType<typeof Grid>>('dataTableEl')
+const cellPosition = computed(() => {
+  const cell = dataTableEl.value?.focusedCell
+  if (!cell || !displayRows.value[cell.row]) return null
+  const name = result.value?.columns[cell.column]?.name
+  if (!name || hiddenColumns.value.has(name)) return null
+  return { name, row: cell.row + 1, inserted: cell.row >= pageRowCount.value }
+})
 
 function onColumnsClick(): void {
   columnsPanel.value = !columnsPanel.value
@@ -1471,6 +1478,14 @@ onMounted(async () => {
           <SquarePen class="size-3" />
           {{ t('workspace.valueTab') }}
         </UiButton>
+        <span
+          v-if="cellPosition"
+          class="flex min-w-0 items-center gap-1 overflow-hidden text-2xs text-muted-foreground"
+          :title="`${cellPosition.name} · ${t('gridMenu.rowNumbers')} ${cellPosition.row}`"
+        >
+          <span class="shrink-0 tabular-nums">{{ cellPosition.inserted ? '*' : '#' }}{{ cellPosition.row }}</span>
+          <span class="truncate">{{ cellPosition.name }}</span>
+        </span>
       <!-- the result's view line: the stats and the pager sit to the
            verbs' right; the footer below keeps the pure readouts -->
       <div

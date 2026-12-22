@@ -11,23 +11,15 @@
  * branch the tree, Enter acts like the double-click.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
-import { PopoverAnchor, PopoverContent, PopoverPortal, PopoverRoot } from 'reka-ui'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { isDesktop } from '@/api/rpc'
 import {
-  Binary,
-  Braces,
-  CalendarDays,
   ChevronRight,
-  Clock,
   Copy,
   Database,
   Eye,
   FileOutput,
-  GitBranch,
-  Hash,
-  KeyRound,
   Loader2,
   Pencil,
   PencilRuler,
@@ -38,11 +30,11 @@ import {
   FileText,
   SquareCode,
   Table as TableIcon,
-  ToggleLeft,
   Trash2,
-  Type,
   Unplug,
 } from 'lucide-vue-next'
+import UiColumnDetails from '@/components/ui/UiColumnDetails.vue'
+import UiColumnLabel from '@/components/ui/UiColumnLabel.vue'
 import UiDriverIcon from '@/components/ui/UiDriverIcon.vue'
 import SchemaTreeToolbar from './SchemaTreeToolbar.vue'
 import {
@@ -1363,11 +1355,6 @@ const columnReferences = computed(() => {
   const key = tableKey(row.connectionId, row.schema, row.table)
   return (foreignKeysByTable.value[key] ?? []).filter((fk) => fk.column === row.meta.name)
 })
-const columnDefault = computed(() => {
-  const value = columnDetails.value?.row.meta.default
-  if (value === '') return "''"
-  return value ?? t('structure.attributes.none')
-})
 let detailsTimer = 0
 
 function cancelDetailsTimer(): void {
@@ -2486,114 +2473,29 @@ function openExportFromMenu(): void {
               @dragstart="onRowDragStart($event, row)"
             >
               <span class="h-full w-3 shrink-0 border-l border-border" aria-hidden="true" />
-              <span class="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
-                <CalendarDays
-                  v-if="/^(date|datetime|timestamp|year)\b/i.test(row.meta.type)"
-                  class="size-3.5 text-(--icon-db)"
-                />
-                <Clock
-                  v-else-if="/^time\b/i.test(row.meta.type)"
-                  class="size-3.5 text-(--icon-db)"
-                />
-                <Hash
-                  v-else-if="/^(tinyint|smallint|mediumint|int|integer|bigint)\b/i.test(row.meta.type)"
-                  class="size-3.5 text-primary"
-                />
+              <UiColumnLabel
+                :column="row.meta"
+                :foreign-key="!!foreignKeyOf(tableKey(row.connectionId, row.schema, row.table), row.meta.name)"
+              >
                 <span
-                  v-else-if="/^(decimal|numeric|float|double|real)\b/i.test(row.meta.type)"
-                  class="text-3xs font-semibold text-(--icon-view)"
-                >
-                  .12
-                </span>
-                <Type
-                  v-else-if="/^(char|varchar|tinytext|text|mediumtext|longtext|enum|set)\b/i.test(row.meta.type)"
-                  class="size-3.5 text-(--icon-table)"
+                  v-if="isColumnInWorkingSet(row.connectionId, row.schema, row.table, row.meta.name)"
+                  class="size-1.5 shrink-0 rounded-full bg-primary"
                 />
-                <Braces
-                  v-else-if="/^json\b/i.test(row.meta.type)"
-                  class="size-3.5 text-(--icon-view)"
-                />
-                <Binary
-                  v-else-if="/^(bit|binary|varbinary|tinyblob|blob|mediumblob|longblob)\b/i.test(row.meta.type)"
-                  class="size-3.5 text-muted-foreground"
-                />
-                <ToggleLeft
-                  v-else-if="/^bool(ean)?\b/i.test(row.meta.type)"
-                  class="size-3.5 text-(--icon-table)"
-                />
-              </span>
-              <span class="truncate" :class="row.meta.is_primary ? 'font-semibold' : ''">
-                {{ row.meta.name }}
-              </span>
-              <!-- working-set marker: pinned or connected -->
-              <span
-                v-if="isColumnInWorkingSet(row.connectionId, row.schema, row.table, row.meta.name)"
-                class="size-1.5 shrink-0 rounded-full bg-primary"
-              />
-              <span
-                v-if="row.meta.is_primary"
-                class="inline-flex items-center gap-0.5 rounded bg-warning/12 px-1 text-3xs font-semibold text-warning-text"
-              >
-                <KeyRound class="size-2.5" />
-                PK
-              </span>
-              <span
-                v-if="foreignKeyOf(tableKey(row.connectionId, row.schema, row.table), row.meta.name)"
-                class="inline-flex items-center gap-0.5 rounded bg-info/12 px-1 text-3xs font-semibold text-info-text"
-              >
-                <GitBranch class="size-2.5" />
-                FK
-              </span>
+              </UiColumnLabel>
             </div>
           </template>
         </div>
       </div>
     </div>
-    <PopoverRoot
+    <UiColumnDetails
       v-if="columnDetails"
-      :open="true"
-      @update:open="!$event && hideColumnDetails()"
-    >
-      <PopoverAnchor :reference="columnDetails.anchor" class="hidden" />
-      <PopoverPortal>
-        <PopoverContent
-          side="right"
-          align="start"
-          :side-offset="6"
-          :collision-padding="8"
-          hide-when-detached
-          class="z-40 w-max overflow-auto rounded border border-border bg-popover px-2 py-1.5 text-2xs leading-4 text-foreground shadow-2"
-          style="max-height: min(20rem, var(--reka-popover-content-available-height)); max-width: min(20rem, 100vw - 1rem)"
-          @open-auto-focus.prevent
-          @close-auto-focus.prevent
-          @mouseenter="cancelDetailsTimer"
-          @mouseleave="hideColumnDetails"
-        >
-          <div :id="detailsId" class="space-y-0.5 wrap-anywhere">
-            <div class="flex flex-wrap items-baseline gap-x-1.5">
-              <strong class="font-semibold">{{ columnDetails.row.meta.name }}</strong>
-              <code class="font-mono text-muted-foreground">{{ columnDetails.row.meta.type }}</code>
-              <span v-if="columnDetails.row.meta.is_primary" class="text-3xs font-medium text-warning-text">PK</span>
-              <span v-if="columnReferences.length" class="text-3xs font-medium text-info-text">FK</span>
-            </div>
-            <div class="flex flex-wrap items-baseline gap-x-1 text-muted-foreground">
-              <span>{{ columnDetails.row.meta.nullable ? 'NULL' : 'NOT NULL' }}</span>
-              <span aria-hidden="true">·</span>
-              <span>{{ t('structure.fields.default') }}</span>
-              <code class="whitespace-pre-wrap font-mono text-foreground">{{ columnDefault }}</code>
-            </div>
-            <div v-for="fk in columnReferences" :key="fk.name" class="flex items-baseline gap-1">
-              <span class="shrink-0 text-muted-foreground">{{ t('structure.foreignKeys.reference') }}</span>
-              <span>{{ [fk.ref_schema, fk.ref_table, fk.ref_column].filter(Boolean).join('.') }}</span>
-            </div>
-            <p
-              v-if="columnDetails.row.meta.comment"
-              class="whitespace-pre-wrap text-muted-foreground"
-            >{{ columnDetails.row.meta.comment }}</p>
-          </div>
-        </PopoverContent>
-      </PopoverPortal>
-    </PopoverRoot>
+      :details-id="detailsId"
+      :anchor="columnDetails.anchor"
+      :column="columnDetails.row.meta"
+      :column-references="columnReferences"
+      @enter="cancelDetailsTimer"
+      @close="hideColumnDetails"
+    />
     <!-- the tree's context menus: the row handlers record the target
          and the pointer, the content branches on it, and the shell
          anchors the card down-right from the point -->
