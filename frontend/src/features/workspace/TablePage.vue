@@ -1403,6 +1403,7 @@ onMounted(async () => {
           v-if="result"
           ref="dataTableEl"
           :instance="dataGrid"
+          header-type-icons
           preserve-position-on-deactivate
           :columns="result.columns"
           :rows="displayRows"

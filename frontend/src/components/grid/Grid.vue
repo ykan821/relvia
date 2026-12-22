@@ -30,7 +30,9 @@ import {
   MessageSquare,
   MoreHorizontal,
   Pin,
+  Shapes,
 } from 'lucide-vue-next'
+import UiColumnTypeIcon from '@/components/ui/UiColumnTypeIcon.vue'
 import UiPopoverItem from '@/components/ui/UiPopoverItem.vue'
 import {
   DropdownMenuContent,
@@ -161,6 +163,7 @@ const props = withDefaults(defineProps<{
   /** Instance pin for the row-number gutter — absent follows the
    *  global settings store; pinned hosts decouple from its flips. */
   rowNumbers?: boolean
+  headerTypeIcons?: boolean
   preservePositionOnDeactivate?: boolean
   /** Instance pins for the header's type and comment lines — absent
    *  follows the global settings store; pinned hosts decouple from
@@ -213,6 +216,7 @@ const settings = useSettingsStore()
 // The three display toggles: a host pin wins over the global store —
 // the structure grids' chrome is not a browsing preference.
 const showRowNumbers = computed(() => props.rowNumbers ?? settings.rowNumbers)
+const showHeaderTypeIcons = computed(() => props.headerTypeIcons && settings.headerTypeIcons)
 const showHeaderTypes = computed(() => props.headerTypes ?? settings.headerTypes)
 const showHeaderComments = computed(() => props.headerComments ?? settings.headerComments)
 
@@ -1257,7 +1261,8 @@ function autofitColumn(column: GridColumn): void {
   // The header half: label width in the header's own font, plus a flat
   // allowance for the row's trailing marks (PK badge, pin, sort arrow).
   const head = header.value ? getComputedStyle(header.value).font : ''
-  const headWidth = (head ? textWidth(column.name, head) : 0) + 24
+  const icon = showHeaderTypeIcons.value && !(index === 0 && headerDecorations.value(index).includes('primary-key'))
+  const headWidth = (head ? textWidth(column.name, head) : 0) + 24 + (icon ? 18 : 0)
   setColumnWidth(
     column.name,
     Math.round(
@@ -2301,6 +2306,10 @@ defineExpose({
           @contextmenu.prevent.stop="onHeaderContext($event, view.column.name)"
         >
           <div class="flex items-center gap-0.5" :class="headerLines ? 'h-5 leading-5' : 'h-7 leading-7'">
+            <UiColumnTypeIcon
+              v-if="showHeaderTypeIcons && !(view.index === 0 && headerDecorations(view.index).includes('primary-key'))"
+              :type="view.column.type"
+            />
             <div class="min-w-0 flex-1 truncate" :title="headerLabels?.[view.column.name] ?? view.column.name">
               {{ headerLabels?.[view.column.name] ?? view.column.name }}
               <!-- pinned marker: state the eye can find without scrolling —
@@ -2764,6 +2773,20 @@ defineExpose({
               <Check
                 class="ml-auto size-2.5 shrink-0 text-muted-foreground"
                 :class="settings.rowNumbers ? '' : 'invisible'"
+              />
+            </UiPopoverItem>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            v-if="headerTypeIcons"
+            as-child
+            @select.prevent="settings.setHeaderTypeIcons(!settings.headerTypeIcons)"
+          >
+            <UiPopoverItem>
+              <Shapes class="size-2.5 shrink-0 text-muted-foreground" />
+              {{ t('headerMenu.showTypeIcons') }}
+              <Check
+                class="ml-auto size-2.5 shrink-0 text-muted-foreground"
+                :class="showHeaderTypeIcons ? '' : 'invisible'"
               />
             </UiPopoverItem>
           </DropdownMenuItem>

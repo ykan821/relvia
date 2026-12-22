@@ -12,6 +12,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatColumnType } from '@/lib/mysqlTypes'
+import UiColumnTypeIcon from '@/components/ui/UiColumnTypeIcon.vue'
 import UiEditMenu from '@/components/ui/UiEditMenu.vue'
 
 const props = defineProps<{
@@ -133,8 +134,13 @@ const editMenu = ref<{ x: number; y: number } | null>(null)
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
     <div v-if="cell" class="flex h-6 shrink-0 items-center gap-2 border-b border-border/60 px-2">
-      <span class="font-mono text-data font-semibold text-foreground">{{ cell.column }}</span>
-      <span class="font-mono text-3xs text-muted-foreground">{{ formatColumnType(cell.type) }}</span>
+      <span class="flex min-w-0 items-center gap-1">
+        <UiColumnTypeIcon :type="cell.type" />
+        <span class="min-w-0 truncate text-tree font-semibold" :title="cell.column">{{ cell.column }}</span>
+      </span>
+      <span class="max-w-[40%] shrink-0 truncate text-type text-muted-foreground" :title="formatColumnType(cell.type)">
+        {{ formatColumnType(cell.type) }}
+      </span>
     </div>
     <div class="flex min-h-0 flex-1 flex-col">
       <textarea

@@ -40,6 +40,7 @@ interface PersistedState {
    *  is the whole-row selection's handle; this only shows the count. */
   rowNumbers: boolean
   /** Grid header extra lines: the type and the comment, toggled apart. */
+  headerTypeIcons: boolean
   headerTypes: boolean
   headerComments: boolean
   /** The export window's options; null falls back to its defaults. */
@@ -55,6 +56,7 @@ function defaults(): PersistedState {
     nullStyle: 'italic-gray',
     rowStripe: false,
     rowNumbers: false,
+    headerTypeIcons: true,
     headerTypes: true,
     headerComments: true,
     exportOptions: null,
@@ -97,6 +99,7 @@ function loadPersisted(): PersistedState {
           : 'italic-gray',
       rowStripe: typeof parsed.rowStripe === 'boolean' ? parsed.rowStripe : false,
       rowNumbers: typeof parsed.rowNumbers === 'boolean' ? parsed.rowNumbers : false,
+      headerTypeIcons: typeof parsed.headerTypeIcons === 'boolean' ? parsed.headerTypeIcons : true,
       headerTypes: typeof parsed.headerTypes === 'boolean' ? parsed.headerTypes : true,
       headerComments: typeof parsed.headerComments === 'boolean' ? parsed.headerComments : true,
       exportOptions: parseExportOptions(parsed.exportOptions),
@@ -139,6 +142,11 @@ export const useSettingsStore = defineStore('settings', {
 
     setRowNumbers(show: boolean): void {
       this.rowNumbers = show
+      this.persist()
+    },
+
+    setHeaderTypeIcons(show: boolean): void {
+      this.headerTypeIcons = show
       this.persist()
     },
 

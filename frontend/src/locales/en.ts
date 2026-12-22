@@ -348,6 +348,7 @@ export default {
     hide: 'Hide Column',
     freeze: 'Freeze This Column',
     unfreeze: 'Unfreeze This Column',
+    showTypeIcons: 'Show Type Icons',
     showTypes: 'Show Types',
     showComments: 'Show Comments',
     filter: 'Filter Column',

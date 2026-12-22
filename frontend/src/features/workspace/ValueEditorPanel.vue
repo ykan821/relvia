@@ -73,7 +73,7 @@ onBeforeUnmount(() => {
   >
     <UiResizeHandle direction="row" class="shrink-0" @mousedown="onDragStart" />
     <div class="flex h-7 shrink-0 items-center justify-between border-b border-border px-2">
-      <span class="truncate font-mono text-2xs font-semibold">{{ title }}</span>
+      <span class="truncate text-2xs font-semibold">{{ title }}</span>
       <UiIconButton :icon="X" :title="closeTitle" @click="emit('close')" />
     </div>
     <slot />

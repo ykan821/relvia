@@ -344,6 +344,7 @@ export default {
     hide: '隐藏此列',
     freeze: '冻结此列',
     unfreeze: '取消冻结此列',
+    showTypeIcons: '显示类型图标',
     showTypes: '显示类型',
     showComments: '显示注释',
     filter: '筛选此列',

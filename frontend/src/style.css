@@ -76,6 +76,10 @@
   --icon-table: #248364;
   --icon-db: #bc8928;
   --icon-view: #8654b2;
+  --type-number: #436e8b;
+  --type-text: #467865;
+  --type-date: #936b37;
+  --type-value: #796292;
   /* The tree's current-table treatment: a primary wash behind the row
      and the primary text tier on the label — selection speaks in the
      accent hue, not a gray band. */
@@ -192,6 +196,10 @@
   --icon-table: #6ecba4;
   --icon-db: #e5bb73;
   --icon-view: #bc9bee;
+  --type-number: #86a9c0;
+  --type-text: #84b39e;
+  --type-date: #c4a47b;
+  --type-value: #ac99c3;
 }
 
 @theme inline {

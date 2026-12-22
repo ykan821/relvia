@@ -195,6 +195,25 @@ describe('Grid', () => {
     }
   })
 
+  it('keeps the header icon preference independent of the type line', async () => {
+    const { wrapper, pinia } = mountGrid({ pinnedColumns: ['title'] })
+    const settings = useSettingsStore(pinia)
+    const header = () => wrapper.get('[data-col="1"]')
+    expect(header().find('.lucide-type').exists()).toBe(false)
+    await wrapper.setProps({ headerTypeIcons: true })
+    expect(header().find('.lucide-type').exists()).toBe(true)
+    settings.setHeaderTypeIcons(false)
+    await nextTick()
+    expect(header().find('.lucide-type').exists()).toBe(false)
+    expect(header().text()).toContain('varchar')
+    settings.setHeaderTypes(false)
+    settings.setHeaderTypeIcons(true)
+    await nextTick()
+    expect(header().find('.lucide-type').exists()).toBe(true)
+    expect(header().text()).not.toContain('varchar')
+    wrapper.unmount()
+  })
+
   it('renders one row header per virtual row', () => {
     const { wrapper } = mountGrid()
     const buttons = wrapper.findAll('button[data-index].cursor-default')
