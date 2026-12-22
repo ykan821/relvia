@@ -10,17 +10,23 @@
  * the same grammar: the selection is the cursor, the arrows walk and
  * branch the tree, Enter acts like the double-click.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
+import { PopoverAnchor, PopoverContent, PopoverPortal, PopoverRoot } from 'reka-ui'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { isDesktop } from '@/api/rpc'
 import {
+  Binary,
+  Braces,
+  CalendarDays,
   ChevronRight,
+  Clock,
   Copy,
   Database,
   Eye,
   FileOutput,
   GitBranch,
+  Hash,
   KeyRound,
   Loader2,
   Pencil,
@@ -32,7 +38,9 @@ import {
   FileText,
   SquareCode,
   Table as TableIcon,
+  ToggleLeft,
   Trash2,
+  Type,
   Unplug,
 } from 'lucide-vue-next'
 import UiDriverIcon from '@/components/ui/UiDriverIcon.vue'
@@ -459,6 +467,9 @@ async function revealSelected(): Promise<void> {
 }
 
 function onTreeKeydown(event: KeyboardEvent): void {
+  hoveredRowIndex = -1
+  cancelPrefetch()
+  hideColumnDetails()
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
     event.preventDefault()
     focusSearchInput()
@@ -466,6 +477,9 @@ function onTreeKeydown(event: KeyboardEvent): void {
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return
   if (composing || event.isComposing) return
+  if (event.key.startsWith('Arrow')) {
+    void nextTick(() => showColumnDetails(cursorRow()))
+  }
   switch (event.key) {
     case 'ArrowDown':
       event.preventDefault()
@@ -930,6 +944,7 @@ const mountedRows = computed<MountedRow[]>(() => {
 })
 
 function onTreeScroll(): void {
+  if (columnDetails.value) hideColumnDetails()
   const el = treeScroll.value
   if (el) scrollTopPx.value = el.scrollTop
   onTreeHoverScroll()
@@ -944,7 +959,7 @@ function pinWrapperStyle(row: TreeRow, index: number): Record<string, string> {
   const end = pinModel.value.nextShallow[index] ?? index + 1
   return {
     top: `${index * rowHeightPx.value}px`,
-    left: `${row.depth}rem`,
+    left: `calc(${row.depth} * var(--tree-indent))`,
     right: '0',
     height: `${(end - index) * rowHeightPx.value}px`,
     zIndex: row.level === 'connection' ? '20' : '10',
@@ -971,7 +986,7 @@ function rowStyle(row: TreeRow, index: number): Record<string, string> {
     left: '0',
     right: '0',
     height: `${rowHeightPx.value}px`,
-    paddingLeft: `calc(${row.depth}rem + 6px)`,
+    paddingLeft: `calc(${row.depth} * var(--tree-indent) + 0.375rem)`,
   }
 }
 
@@ -1139,6 +1154,7 @@ function revealRow(level: TreeLevel, key: string, mode: ScrollMode = 'nearest'):
  *  keyboard stays live after a plain click (kernels that don't
  *  delegate click focus to a tabindex ancestor need this). */
 function onTreeMousedown(): void {
+  hideColumnDetails()
   treeScroll.value?.focus({ preventScroll: true })
 }
 
@@ -1334,11 +1350,51 @@ function foreignKeyOf(key: string, column: string): FK | undefined {
   return (foreignKeysByTable.value[key] ?? []).find((fk) => fk.column === column)
 }
 
-/** Reference target for the FK badge tooltip, e.g. "users.id". */
-function fkReference(key: string, column: string): string {
-  const fk = foreignKeyOf(key, column)
-  return fk ? `${fk.ref_table}.${fk.ref_column}` : ''
+// The tree owns focus and virtualizes rows. Anchor one panel to a mounted
+// column and read its metadata from the same cache as the tree.
+const detailsId = useId()
+const columnDetails = shallowRef<{
+  row: Extract<TreeRow, { level: 'column' }>
+  anchor: HTMLElement
+} | null>(null)
+const columnReferences = computed(() => {
+  const row = columnDetails.value?.row
+  if (!row) return []
+  const key = tableKey(row.connectionId, row.schema, row.table)
+  return (foreignKeysByTable.value[key] ?? []).filter((fk) => fk.column === row.meta.name)
+})
+const columnDefault = computed(() => {
+  const value = columnDetails.value?.row.meta.default
+  if (value === '') return "''"
+  return value ?? t('structure.attributes.none')
+})
+let detailsTimer = 0
+
+function cancelDetailsTimer(): void {
+  clearTimeout(detailsTimer)
 }
+
+function hideColumnDetails(): void {
+  cancelDetailsTimer()
+  columnDetails.value = null
+}
+
+function showColumnDetails(row: TreeRow | null | undefined): void {
+  hideColumnDetails()
+  if (row?.level !== 'column') return
+  detailsTimer = window.setTimeout(() => {
+    const anchor = document.getElementById(dataRowKey(row.level, row.key))
+    if (anchor && treeScroll.value?.contains(anchor) && anchor.getClientRects().length) {
+      columnDetails.value = { row, anchor }
+    }
+  }, 300)
+}
+
+watch([visibleRows, () => workspace.sidebarOpen], () => {
+  hoveredRowIndex = -1
+  hideColumnDetails()
+})
+onBeforeUnmount(hideColumnDetails)
 
 async function loadConnections(): Promise<void> {
   loadingConnections.value = true
@@ -1389,6 +1445,7 @@ function setHoveredRow(index: number): void {
   hoveredRowIndex = index
   cancelPrefetch()
   const row = visibleRows.value[index]
+  showColumnDetails(row)
   if (row?.level === 'table') schedulePrefetch(row.connectionId, row.schema, row.table)
 }
 
@@ -1408,7 +1465,10 @@ function onTreeHoverScroll(): void {
 
 function onTreeHoverLeave(): void {
   pointerY = -1
-  setHoveredRow(-1)
+  hoveredRowIndex = -1
+  cancelPrefetch()
+  cancelDetailsTimer()
+  if (columnDetails.value) detailsTimer = window.setTimeout(hideColumnDetails, 150)
 }
 
 function schedulePrefetch(connectionId: string, schemaName: string, tableName: string): void {
@@ -2176,6 +2236,7 @@ function openExportFromMenu(): void {
       @contextmenu="onTreeContext"
       @keydown="onTreeKeydown"
       @mousedown="onTreeMousedown"
+      @blur="hideColumnDetails"
       @scroll.passive="onTreeScroll"
       @mousemove.passive="onTreeHoverMove"
       @mouseleave="onTreeHoverLeave"
@@ -2298,6 +2359,7 @@ function openExportFromMenu(): void {
                 <Database v-else class="size-4 shrink-0" :class="schemaIconTone(row.connectionId, row.schema)" />
                 <span
                   class="truncate"
+                  :title="row.schema"
                   :class="isSystemSchema(row.schema) ? 'text-muted-foreground' : 'font-medium'"
                 >
                   <span
@@ -2392,7 +2454,7 @@ function openExportFromMenu(): void {
                    object type's own tone. -->
               <ScanEye v-else-if="row.meta.kind === 'view'" class="size-4 shrink-0 text-(--icon-view)" />
               <TableIcon v-else class="size-4 shrink-0 text-(--icon-table)" />
-              <span class="truncate">
+              <span class="truncate" :title="row.table">
                 <span
                   v-for="(part, pi) in nameParts(row.table, highlightPattern)"
                   :key="pi"
@@ -2407,8 +2469,7 @@ function openExportFromMenu(): void {
               <!-- metadata slot: none — the tree carries no counts -->
             </div>
 
-            <!-- column row: the reserved arrow and icon slots keep the
-                 shared row skeleton at every level -->
+            <!-- Column type and key membership are independent. -->
             <div
               v-else
               role="treeitem"
@@ -2418,13 +2479,49 @@ function openExportFromMenu(): void {
               class="absolute flex items-center gap-1 rounded px-1.5 text-left group cursor-pointer"
               :class="isSelectedNode('column', row.key) ? 'bg-accent/80' : 'hover:bg-foreground/5'"
               :aria-selected="isSelectedNode('column', row.key)"
+              :aria-describedby="columnDetails?.row.key === row.key ? detailsId : undefined"
               :draggable="isRelationsScope()"
               @click="selectNode(row)"
               @contextmenu.prevent="onRowContext(row, $event)"
               @dragstart="onRowDragStart($event, row)"
             >
-              <span class="size-4 shrink-0"></span>
-              <span class="size-4 shrink-0"></span>
+              <span class="h-full w-3 shrink-0 border-l border-border" aria-hidden="true" />
+              <span class="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
+                <CalendarDays
+                  v-if="/^(date|datetime|timestamp|year)\b/i.test(row.meta.type)"
+                  class="size-3.5 text-(--icon-db)"
+                />
+                <Clock
+                  v-else-if="/^time\b/i.test(row.meta.type)"
+                  class="size-3.5 text-(--icon-db)"
+                />
+                <Hash
+                  v-else-if="/^(tinyint|smallint|mediumint|int|integer|bigint)\b/i.test(row.meta.type)"
+                  class="size-3.5 text-primary"
+                />
+                <span
+                  v-else-if="/^(decimal|numeric|float|double|real)\b/i.test(row.meta.type)"
+                  class="text-3xs font-semibold text-(--icon-view)"
+                >
+                  .12
+                </span>
+                <Type
+                  v-else-if="/^(char|varchar|tinytext|text|mediumtext|longtext|enum|set)\b/i.test(row.meta.type)"
+                  class="size-3.5 text-(--icon-table)"
+                />
+                <Braces
+                  v-else-if="/^json\b/i.test(row.meta.type)"
+                  class="size-3.5 text-(--icon-view)"
+                />
+                <Binary
+                  v-else-if="/^(bit|binary|varbinary|tinyblob|blob|mediumblob|longblob)\b/i.test(row.meta.type)"
+                  class="size-3.5 text-muted-foreground"
+                />
+                <ToggleLeft
+                  v-else-if="/^bool(ean)?\b/i.test(row.meta.type)"
+                  class="size-3.5 text-(--icon-table)"
+                />
+              </span>
               <span class="truncate" :class="row.meta.is_primary ? 'font-semibold' : ''">
                 {{ row.meta.name }}
               </span>
@@ -2443,23 +2540,60 @@ function openExportFromMenu(): void {
               <span
                 v-if="foreignKeyOf(tableKey(row.connectionId, row.schema, row.table), row.meta.name)"
                 class="inline-flex items-center gap-0.5 rounded bg-info/12 px-1 text-3xs font-semibold text-info-text"
-                :title="`${row.table}.${row.meta.name} → ${fkReference(tableKey(row.connectionId, row.schema, row.table), row.meta.name)}`"
               >
                 <GitBranch class="size-2.5" />
                 FK
-              </span>
-              <span class="ml-auto flex shrink-0 items-center gap-1 text-3xs">
-                <!-- an attribute marker (this column accepts
-                     NULL), not the grid's value-null style —
-                     full-tone gray holds the contrast floor -->
-                <span v-if="row.meta.nullable" class="italic text-muted-foreground">NULL</span>
-                <span class="tabular-nums text-muted-foreground">{{ row.meta.type }}</span>
               </span>
             </div>
           </template>
         </div>
       </div>
     </div>
+    <PopoverRoot
+      v-if="columnDetails"
+      :open="true"
+      @update:open="!$event && hideColumnDetails()"
+    >
+      <PopoverAnchor :reference="columnDetails.anchor" class="hidden" />
+      <PopoverPortal>
+        <PopoverContent
+          side="right"
+          align="start"
+          :side-offset="6"
+          :collision-padding="8"
+          hide-when-detached
+          class="z-40 w-max overflow-auto rounded border border-border bg-popover px-2 py-1.5 text-2xs leading-4 text-foreground shadow-2"
+          style="max-height: min(20rem, var(--reka-popover-content-available-height)); max-width: min(20rem, 100vw - 1rem)"
+          @open-auto-focus.prevent
+          @close-auto-focus.prevent
+          @mouseenter="cancelDetailsTimer"
+          @mouseleave="hideColumnDetails"
+        >
+          <div :id="detailsId" class="space-y-0.5 wrap-anywhere">
+            <div class="flex flex-wrap items-baseline gap-x-1.5">
+              <strong class="font-semibold">{{ columnDetails.row.meta.name }}</strong>
+              <code class="font-mono text-muted-foreground">{{ columnDetails.row.meta.type }}</code>
+              <span v-if="columnDetails.row.meta.is_primary" class="text-3xs font-medium text-warning-text">PK</span>
+              <span v-if="columnReferences.length" class="text-3xs font-medium text-info-text">FK</span>
+            </div>
+            <div class="flex flex-wrap items-baseline gap-x-1 text-muted-foreground">
+              <span>{{ columnDetails.row.meta.nullable ? 'NULL' : 'NOT NULL' }}</span>
+              <span aria-hidden="true">·</span>
+              <span>{{ t('structure.fields.default') }}</span>
+              <code class="whitespace-pre-wrap font-mono text-foreground">{{ columnDefault }}</code>
+            </div>
+            <div v-for="fk in columnReferences" :key="fk.name" class="flex items-baseline gap-1">
+              <span class="shrink-0 text-muted-foreground">{{ t('structure.foreignKeys.reference') }}</span>
+              <span>{{ [fk.ref_schema, fk.ref_table, fk.ref_column].filter(Boolean).join('.') }}</span>
+            </div>
+            <p
+              v-if="columnDetails.row.meta.comment"
+              class="whitespace-pre-wrap text-muted-foreground"
+            >{{ columnDetails.row.meta.comment }}</p>
+          </div>
+        </PopoverContent>
+      </PopoverPortal>
+    </PopoverRoot>
     <!-- the tree's context menus: the row handlers record the target
          and the pointer, the content branches on it, and the shell
          anchors the card down-right from the point -->
@@ -2664,18 +2798,28 @@ function openExportFromMenu(): void {
 </template>
 
 <style scoped>
+[role='tree'] {
+  --tree-indent: 0.75rem;
+  --tree-surface: color-mix(in srgb, var(--card) 55%, var(--background));
+  background: var(--tree-surface);
+}
+
+.dark [role='tree'] {
+  --tree-surface: var(--background);
+}
+
 /* Pinnable rows keep an opaque shell-composited background at all times so
    rows sliding beneath them never bleed through during compositor-driven
    sticky transitions or on hover. */
 .tree-pin-row {
-  background: var(--background);
+  background: var(--tree-surface);
 }
 
 .tree-pin-row:hover {
-  background: color-mix(in oklab, var(--foreground) 5%, var(--background));
+  background: color-mix(in oklab, var(--foreground) 5%, var(--tree-surface));
 }
 
 .tree-pin-row[aria-selected='true'] {
-  background: color-mix(in oklab, var(--accent) 80%, var(--background));
+  background: color-mix(in oklab, var(--accent) 80%, var(--tree-surface));
 }
 </style>

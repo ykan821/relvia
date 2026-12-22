@@ -12,10 +12,12 @@ import DocSection from '../DocSection.vue'
 import DocShell from '../DocShell.vue'
 import UiDriverIcon from '@/components/ui/UiDriverIcon.vue'
 import {
+  CalendarDays,
   ChevronRight,
   Database,
   Eye,
   GitBranch,
+  Hash,
   KeyRound,
   Loader2,
   ScanEye,
@@ -24,13 +26,13 @@ import {
 
 const { t } = useI18n()
 const restingNotes = [
-  'Row skeleton: one uniform 1.5rem line, gap-1, px-1.5, rounded; two 16px slots (chevron, icon) lead every row, so names align across levels',
-  'Indent: one 1rem positional step per path depth — the view group shares the table depth, views sit a step deeper, their columns another',
+  'Expandable rows reserve slots for the chevron and object icon. Columns use a guide and a type icon.',
+  'Indent: one 0.75rem positional step per path depth — the view group shares the table depth, views sit a step deeper, their columns another',
   'Views lead as a collapsible group pinned above the flat table list; the group renders whenever the name list is loaded — zero views reads as a leaf line (no chevron, crm)',
   'The header keeps the two-slot skeleton (chevron, Eye in the type tint, label); default collapsed, expansion is remembered per schema, and the tree carries no counts',
   'Icon pair, one family in the type tint: the plain Eye on the header names the category, the framed ScanEye on the row the concrete view',
   'Group interaction mirrors a schema row: click selects, double-click / Enter / arrow-right toggles',
-  'Color says data-in-hand only: brand = connection open, green = list in hand (an empty list is still in hand), dim = not in hand, red = connection failure only',
+  'Connection icons show status. Schema, view, table and column icons identify the object or data type.',
   'Shape says the object (database / table / view icons); badges say attributes (PK, FK)',
 ]
 const loadingNotes = [
@@ -60,7 +62,7 @@ const emptyNotes = [
     <DocSection title="Resting">
       <div class="flex max-w-md flex-col border border-border bg-background">
         <SchemaTreeToolbar inert query="" :create-title="t('connections.new')" sidebar-open />
-        <div class="relative flex-1 overflow-auto p-1 text-2xs">
+        <div class="relative flex-1 overflow-auto bg-card/55 p-1 text-tree dark:bg-transparent">
           <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
             <span class="flex size-4 shrink-0 items-center justify-center">
               <ChevronRight class="size-3 shrink-0 rotate-90 text-muted-foreground" />
@@ -73,38 +75,40 @@ const emptyNotes = [
               Read only
             </span>
           </div>
-          <div class="ml-4">
+          <div class="ml-3">
             <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
               <span class="flex size-4 shrink-0 items-center justify-center">
                 <ChevronRight class="size-3 shrink-0 rotate-90 text-muted-foreground" />
               </span>
-              <Database class="size-4 shrink-0 text-success" />
+              <Database class="size-4 shrink-0 text-(--icon-db)" />
               <span class="truncate font-medium">shop</span>
             </div>
-            <div class="ml-4">
+            <div class="ml-3">
               <!-- the view group, default collapsed: the label alone
                    marks the category -->
               <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
                 <span class="flex size-4 shrink-0 items-center justify-center">
                   <ChevronRight class="size-3 shrink-0 text-muted-foreground" />
                 </span>
-                <Eye class="size-4 shrink-0 text-info" />
+                <Eye class="size-4 shrink-0 text-(--icon-view)" />
                 <span class="truncate font-medium">Views</span>
               </div>
               <div class="group flex h-6 w-full items-center gap-1 rounded bg-accent/80 px-1.5 text-left">
                 <span class="flex size-4 shrink-0 items-center justify-center">
                   <ChevronRight class="size-3 shrink-0 rotate-90 text-muted-foreground" />
                 </span>
-                <TableIcon class="size-4 shrink-0 text-primary" />
+                <TableIcon class="size-4 shrink-0 text-(--icon-table)" />
                 <span class="truncate">users</span>
                 <span class="ml-auto flex shrink-0 items-center gap-1 text-3xs">
                   <span class="tabular-nums text-muted-foreground">1,234</span>
                 </span>
               </div>
-              <div class="ml-4">
+              <div class="ml-3">
                 <div class="flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
-                  <span class="size-4 shrink-0"></span>
-                  <span class="size-4 shrink-0"></span>
+                  <span class="h-full w-3 shrink-0 border-l border-border" />
+                  <span class="flex size-4 shrink-0 items-center justify-center">
+                    <Hash class="size-3.5 text-primary" />
+                  </span>
                   <span class="truncate font-semibold">id</span>
                   <span
                     class="inline-flex items-center gap-0.5 rounded bg-warning/12 px-1 text-3xs font-semibold text-warning-text"
@@ -112,11 +116,12 @@ const emptyNotes = [
                     <KeyRound class="size-2.5" />
                     PK
                   </span>
-                  <span class="ml-auto shrink-0 text-3xs tabular-nums text-muted-foreground">int</span>
                 </div>
                 <div class="flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
-                  <span class="size-4 shrink-0"></span>
-                  <span class="size-4 shrink-0"></span>
+                  <span class="h-full w-3 shrink-0 border-l border-border" />
+                  <span class="flex size-4 shrink-0 items-center justify-center">
+                    <Hash class="size-3.5 text-primary" />
+                  </span>
                   <span class="truncate">user_id</span>
                   <span
                     class="inline-flex items-center gap-0.5 rounded bg-info/12 px-1 text-3xs font-semibold text-info-text"
@@ -124,20 +129,20 @@ const emptyNotes = [
                     <GitBranch class="size-2.5" />
                     FK
                   </span>
-                  <span class="ml-auto shrink-0 text-3xs tabular-nums text-muted-foreground">int</span>
                 </div>
                 <div class="flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
-                  <span class="size-4 shrink-0"></span>
-                  <span class="size-4 shrink-0"></span>
+                  <span class="h-full w-3 shrink-0 border-l border-border" />
+                  <span class="flex size-4 shrink-0 items-center justify-center">
+                    <CalendarDays class="size-3.5 text-(--icon-db)" />
+                  </span>
                   <span class="truncate">created_at</span>
-                  <span class="ml-auto shrink-0 text-3xs tabular-nums text-muted-foreground">datetime</span>
                 </div>
               </div>
               <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
                 <span class="flex size-4 shrink-0 items-center justify-center">
                   <ChevronRight class="size-3 shrink-0 text-muted-foreground" />
                 </span>
-                <TableIcon class="size-4 shrink-0 text-primary" />
+                <TableIcon class="size-4 shrink-0 text-(--icon-table)" />
                 <span class="truncate">order_items</span>
               </div>
             </div>
@@ -147,33 +152,33 @@ const emptyNotes = [
               <span class="flex size-4 shrink-0 items-center justify-center">
                 <ChevronRight class="size-3 shrink-0 rotate-90 text-muted-foreground" />
               </span>
-              <Database class="size-4 shrink-0 text-success" />
+              <Database class="size-4 shrink-0 text-(--icon-db)" />
               <span class="truncate font-medium">crm</span>
             </div>
-            <div class="ml-4">
+            <div class="ml-3">
               <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
                 <span class="size-4 shrink-0"></span>
-                <Eye class="size-4 shrink-0 text-info" />
+                <Eye class="size-4 shrink-0 text-(--icon-view)" />
                 <span class="truncate font-medium">Views</span>
               </div>
               <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
                 <span class="flex size-4 shrink-0 items-center justify-center">
                   <ChevronRight class="size-3 shrink-0 text-muted-foreground" />
                 </span>
-                <TableIcon class="size-4 shrink-0 text-primary" />
+                <TableIcon class="size-4 shrink-0 text-(--icon-table)" />
                 <span class="truncate">customers</span>
               </div>
             </div>
             <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
               <span class="size-4 shrink-0"></span>
-              <Database class="size-4 shrink-0 text-success" />
+              <Database class="size-4 shrink-0 text-(--icon-db)" />
               <span class="truncate font-medium">empty_db</span>
             </div>
             <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
               <span class="flex size-4 shrink-0 items-center justify-center">
                 <ChevronRight class="size-3 shrink-0 text-muted-foreground" />
               </span>
-              <Database class="size-4 shrink-0 text-success" />
+              <Database class="size-4 shrink-0 text-(--icon-db)" />
               <span class="truncate text-muted-foreground">information_schema</span>
             </div>
           </div>
@@ -201,7 +206,7 @@ const emptyNotes = [
     <DocSection title="Loading">
       <div class="flex max-w-md flex-col border border-border bg-background">
         <SchemaTreeToolbar inert query="" :create-title="t('connections.new')" sidebar-open />
-        <div class="relative flex-1 overflow-auto p-1 text-2xs">
+        <div class="relative flex-1 overflow-auto bg-card/55 p-1 text-tree dark:bg-transparent">
           <!-- a connection opening: the icon slot spins -->
           <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
             <span class="flex size-4 shrink-0 items-center justify-center">
@@ -217,7 +222,7 @@ const emptyNotes = [
             <UiDriverIcon driver="mysql" state="brand" class="size-4" />
             <span class="truncate font-medium">Local Dev</span>
           </div>
-          <div class="ml-4">
+          <div class="ml-3">
             <!-- a schema list in flight -->
             <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
               <span class="flex size-4 shrink-0 items-center justify-center">
@@ -230,20 +235,20 @@ const emptyNotes = [
               <span class="flex size-4 shrink-0 items-center justify-center">
                 <ChevronRight class="size-3 shrink-0 rotate-90 text-muted-foreground" />
               </span>
-              <Database class="size-4 shrink-0 text-success" />
+              <Database class="size-4 shrink-0 text-(--icon-db)" />
               <span class="truncate font-medium">shop</span>
             </div>
-            <div class="ml-4">
+            <div class="ml-3">
               <!-- the group expanded: a view loads its columns like a
                    table — spinner in the icon slot, no rows yet -->
               <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
                 <span class="flex size-4 shrink-0 items-center justify-center">
                   <ChevronRight class="size-3 shrink-0 rotate-90 text-muted-foreground" />
                 </span>
-                <Eye class="size-4 shrink-0 text-info" />
+                <Eye class="size-4 shrink-0 text-(--icon-view)" />
                 <span class="truncate font-medium">Views</span>
               </div>
-              <div class="ml-4">
+              <div class="ml-3">
                 <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
                   <span class="flex size-4 shrink-0 items-center justify-center">
                     <ChevronRight class="size-3 shrink-0 rotate-90 text-muted-foreground" />
@@ -255,7 +260,7 @@ const emptyNotes = [
                   <span class="flex size-4 shrink-0 items-center justify-center">
                     <ChevronRight class="size-3 shrink-0 text-muted-foreground" />
                   </span>
-                  <ScanEye class="size-4 shrink-0 text-info" />
+                  <ScanEye class="size-4 shrink-0 text-(--icon-view)" />
                   <span class="truncate">v_monthly</span>
                 </div>
               </div>
@@ -263,20 +268,20 @@ const emptyNotes = [
                 <span class="flex size-4 shrink-0 items-center justify-center">
                   <ChevronRight class="size-3 shrink-0 text-muted-foreground" />
                 </span>
-                <TableIcon class="size-4 shrink-0 text-primary" />
+                <TableIcon class="size-4 shrink-0 text-(--icon-table)" />
                 <span class="truncate">order_items</span>
               </div>
             </div>
             <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
               <span class="size-4 shrink-0"></span>
-              <Database class="size-4 shrink-0 text-success" />
+              <Database class="size-4 shrink-0 text-(--icon-db)" />
               <span class="truncate font-medium">empty_db</span>
             </div>
             <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
               <span class="flex size-4 shrink-0 items-center justify-center">
                 <ChevronRight class="size-3 shrink-0 text-muted-foreground" />
               </span>
-              <Database class="size-4 shrink-0 text-success" />
+              <Database class="size-4 shrink-0 text-(--icon-db)" />
               <span class="truncate text-muted-foreground">information_schema</span>
             </div>
           </div>
@@ -290,7 +295,7 @@ const emptyNotes = [
     <DocSection title="Searching">
       <div class="flex max-w-md flex-col border border-border bg-background">
         <SchemaTreeToolbar inert query="use" counter="0/1" :create-title="t('connections.new')" sidebar-open />
-        <div class="relative flex-1 overflow-auto p-1 text-2xs">
+        <div class="relative flex-1 overflow-auto bg-card/55 p-1 text-tree dark:bg-transparent">
           <!-- the filtered render: only the hit and its ancestor paths
                exist — everything else is simply not rendered -->
           <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
@@ -305,20 +310,20 @@ const emptyNotes = [
               Read only
             </span>
           </div>
-          <div class="ml-4">
+          <div class="ml-3">
             <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
               <span class="flex size-4 shrink-0 items-center justify-center">
                 <ChevronRight class="size-3 shrink-0 rotate-90 text-muted-foreground" />
               </span>
-              <Database class="size-4 shrink-0 text-success" />
+              <Database class="size-4 shrink-0 text-(--icon-db)" />
               <span class="truncate font-medium">shop</span>
             </div>
-            <div class="ml-4">
+            <div class="ml-3">
               <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
                 <span class="flex size-4 shrink-0 items-center justify-center">
                   <ChevronRight class="size-3 shrink-0 text-muted-foreground" />
                 </span>
-                <TableIcon class="size-4 shrink-0 text-primary" />
+                <TableIcon class="size-4 shrink-0 text-(--icon-table)" />
                 <span class="truncate">
                   <span class="search-hit">use</span>rs
                 </span>
@@ -349,7 +354,7 @@ const emptyNotes = [
     <DocSection title="Empty result">
       <div class="flex max-w-md flex-col border border-border bg-background">
         <SchemaTreeToolbar inert query="zzz" counter="0/0" :create-title="t('connections.new')" sidebar-open />
-        <div class="relative flex-1 overflow-auto p-1 text-2xs">
+        <div class="relative flex-1 overflow-auto bg-card/55 p-1 text-tree dark:bg-transparent">
           <p class="px-2 py-1 text-3xs text-muted-foreground">No matches</p>
         </div>
       </div>
