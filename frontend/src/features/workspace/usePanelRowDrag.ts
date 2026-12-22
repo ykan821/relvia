@@ -40,7 +40,7 @@ export function usePanelRowDrag(
   // sentinel that rebuilds the cache when a host-side column change
   // moves the count (a same-count rename mid-gesture escapes it — a
   // window too narrow to guard).
-  let pinned: { rows: HTMLElement[]; draggedIndex: number; childCount: number } | null = null
+  let pinned: { rows: HTMLElement[]; firstMovable: number; draggedIndex: number; childCount: number } | null = null
 
   const drag = useReorderDrag({
     container: listEl,
@@ -56,6 +56,7 @@ export function usePanelRowDrag(
         const rows = [...list.querySelectorAll<HTMLElement>('[data-col-name]')]
         pinned = {
           rows,
+          firstMovable: rows.findIndex((row) => !row.hasAttribute('data-pinned')),
           draggedIndex: rows.findIndex((row) => row.dataset.colName === dragged),
           childCount: list.childElementCount,
         }
@@ -71,7 +72,7 @@ export function usePanelRowDrag(
       // row then has no place in the cached list; park the placeholder
       // past the end rather than index off the array's front.
       if (draggedIndex < 0) return null
-      let lo = 0
+      let lo = Math.max(0, pinned.firstMovable)
       let hi = draggedIndex
       if (draggedIndex === 0 || center >= midlineOf(rows[draggedIndex - 1])) {
         lo = draggedIndex + 1

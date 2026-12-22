@@ -24,7 +24,7 @@ import UiColumnLabel from '@/components/ui/UiColumnLabel.vue'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiEditMenu from '@/components/ui/UiEditMenu.vue'
-import { applyOrder } from '@/components/grid/columnSizing'
+import { applyOrder, pinnedFirst } from '@/components/grid/columnSizing'
 import { escapePatternText } from '@/lib/searchCore'
 import { usePanelRowDrag } from './usePanelRowDrag'
 
@@ -76,7 +76,8 @@ const highlightPattern = computed(() => {
   return text ? new RegExp(`(${text})`, 'id') : null
 })
 const matches = computed(() => {
-  const ordered = applyOrder(props.columns, props.columnOrder ?? null)
+  // The panel also lists hidden columns so they can be restored.
+  const ordered = pinnedFirst(applyOrder(props.columns, props.columnOrder ?? null), new Set(), pinnedSet.value)
   const needle = search.value.trim().toLowerCase()
   if (!needle) return ordered
   return ordered.filter((column) => column.name.toLowerCase().includes(needle))
@@ -262,6 +263,7 @@ const editMenu = ref<{ x: number; y: number } | null>(null)
         :key="column.name"
         v-memo="[column, index, highlightPattern, draggingName, hiddenSet, pinnedSet, relationSet, sort, locale, columnDetails?.column === column]"
         :data-col-name="column.name"
+        :data-pinned="pinnedSet.has(column.name) || undefined"
         :style="draggingName ? { order: index + 1 } : undefined"
         class="group flex w-full shrink-0 cursor-pointer select-none items-center gap-1.5 rounded px-1.5 py-1.5 text-left hover:bg-foreground/5 focus-within:bg-foreground/5"
         @pointerdown="onRowPress($event, column.name)"
