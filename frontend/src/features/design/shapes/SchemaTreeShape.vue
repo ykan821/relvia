@@ -6,6 +6,8 @@
  * between the snapshots ARE the behavior contract. The live tree over
  * real connections is the app's sidebar.
  */
+import { useI18n } from 'vue-i18n'
+import SchemaTreeToolbar from '@/features/schema-tree/SchemaTreeToolbar.vue'
 import DocSection from '../DocSection.vue'
 import DocShell from '../DocShell.vue'
 import UiDriverIcon from '@/components/ui/UiDriverIcon.vue'
@@ -16,15 +18,11 @@ import {
   GitBranch,
   KeyRound,
   Loader2,
-  Network,
-  Plus,
   ScanEye,
-  Search,
-  Settings2,
   Table as TableIcon,
-  X,
 } from 'lucide-vue-next'
 
+const { t } = useI18n()
 const restingNotes = [
   'Row skeleton: one uniform 1.5rem line, gap-1, px-1.5, rounded; two 16px slots (chevron, icon) lead every row, so names align across levels',
   'Indent: one 1rem positional step per path depth — the view group shares the table depth, views sit a step deeper, their columns another',
@@ -61,19 +59,7 @@ const emptyNotes = [
   >
     <DocSection title="Resting">
       <div class="flex max-w-md flex-col border border-border bg-background">
-        <div class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border px-2">
-          <Search class="size-3 shrink-0 text-muted-foreground" />
-          <div class="h-full min-w-0 flex-1 text-2xs leading-6 text-muted-foreground/60">Search</div>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <Network class="size-3" />
-          </span>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <Settings2 class="size-3" />
-          </span>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <Plus class="size-3" />
-          </span>
-        </div>
+        <SchemaTreeToolbar inert query="" :create-title="t('connections.new')" sidebar-open />
         <div class="relative flex-1 overflow-auto p-1 text-2xs">
           <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
             <span class="flex size-4 shrink-0 items-center justify-center">
@@ -214,19 +200,7 @@ const emptyNotes = [
 
     <DocSection title="Loading">
       <div class="flex max-w-md flex-col border border-border bg-background">
-        <div class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border px-2">
-          <Search class="size-3 shrink-0 text-muted-foreground" />
-          <div class="h-full min-w-0 flex-1 text-2xs leading-6 text-muted-foreground/60">Search</div>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <Network class="size-3" />
-          </span>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <Settings2 class="size-3" />
-          </span>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <Plus class="size-3" />
-          </span>
-        </div>
+        <SchemaTreeToolbar inert query="" :create-title="t('connections.new')" sidebar-open />
         <div class="relative flex-1 overflow-auto p-1 text-2xs">
           <!-- a connection opening: the icon slot spins -->
           <div class="group flex h-6 w-full items-center gap-1 rounded px-1.5 text-left">
@@ -315,23 +289,7 @@ const emptyNotes = [
 
     <DocSection title="Searching">
       <div class="flex max-w-md flex-col border border-border bg-background">
-        <div class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border px-2">
-          <Search class="size-3 shrink-0 text-muted-foreground" />
-          <div class="h-full min-w-0 flex-1 text-2xs leading-6 text-foreground">use</div>
-          <span class="shrink-0 text-3xs tabular-nums text-muted-foreground">0/1</span>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <X class="size-3" />
-          </span>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <Network class="size-3" />
-          </span>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <Settings2 class="size-3" />
-          </span>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <Plus class="size-3" />
-          </span>
-        </div>
+        <SchemaTreeToolbar inert query="use" counter="0/1" :create-title="t('connections.new')" sidebar-open />
         <div class="relative flex-1 overflow-auto p-1 text-2xs">
           <!-- the filtered render: only the hit and its ancestor paths
                exist — everything else is simply not rendered -->
@@ -390,23 +348,7 @@ const emptyNotes = [
 
     <DocSection title="Empty result">
       <div class="flex max-w-md flex-col border border-border bg-background">
-        <div class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border px-2">
-          <Search class="size-3 shrink-0 text-muted-foreground" />
-          <div class="h-full min-w-0 flex-1 text-2xs leading-6 text-foreground">zzz</div>
-          <span class="shrink-0 text-3xs tabular-nums text-muted-foreground">0/0</span>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <X class="size-3" />
-          </span>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <Network class="size-3" />
-          </span>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <Settings2 class="size-3" />
-          </span>
-          <span class="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-            <Plus class="size-3" />
-          </span>
-        </div>
+        <SchemaTreeToolbar inert query="zzz" counter="0/0" :create-title="t('connections.new')" sidebar-open />
         <div class="relative flex-1 overflow-auto p-1 text-2xs">
           <p class="px-2 py-1 text-3xs text-muted-foreground">No matches</p>
         </div>

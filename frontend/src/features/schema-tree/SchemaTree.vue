@@ -23,24 +23,20 @@ import {
   GitBranch,
   KeyRound,
   Loader2,
-  Network,
   Pencil,
   PencilRuler,
   Plug,
   PlugZap,
-  Plus,
   RotateCw,
   ScanEye,
-  Search,
-  Settings2,
   FileText,
   SquareCode,
   Table as TableIcon,
   Trash2,
   Unplug,
-  X,
 } from 'lucide-vue-next'
 import UiDriverIcon from '@/components/ui/UiDriverIcon.vue'
+import SchemaTreeToolbar from './SchemaTreeToolbar.vue'
 import {
   closeConnection,
   deleteConnection,
@@ -96,8 +92,6 @@ import {
 const emit = defineEmits<{
   'create-connection': []
   'edit-connection': [config: ConnConfig]
-  'open-connections': []
-  'open-relations': []
   'inspect-table': [target: { connectionId: string; schema: string; table: string }]
 }>()
 
@@ -403,7 +397,7 @@ function isColumnInWorkingSet(connectionId: string, schemaName: string, tableNam
 // the current one. The persistent bar is the typing surface — typing
 // from the tree hands focus to it, ↓ hands it back to the walk.
 const query = ref('')
-const searchInput = ref<HTMLInputElement | null>(null)
+const toolbar = ref<InstanceType<typeof SchemaTreeToolbar> | null>(null)
 
 // While an IME composition runs, keydown only reports interim state;
 // the committed text arrives once, in compositionend.
@@ -511,18 +505,8 @@ function onTreeKeydown(event: KeyboardEvent): void {
   }
 }
 
-/** Take real-input mode: focus the search input with the caret at the
- *  end of the query — programmatic focus alone may land it elsewhere. */
 function focusSearchInput(): void {
-  const input = searchInput.value
-  if (!input) return
-  input.focus()
-  const end = input.value.length
-  input.setSelectionRange(end, end)
-}
-
-function onSearchInput(event: Event): void {
-  query.value = (event.target as HTMLInputElement).value
+  toolbar.value?.focusSearchInput()
 }
 
 function onSearchKeydown(event: KeyboardEvent): void {
@@ -2137,69 +2121,17 @@ function openExportFromMenu(): void {
 
 <template>
   <div class="flex h-full flex-col">
-    <!-- panel title row: aligns with the workspace tab strip (baseline 1) -->
-    <div class="flex h-(--chrome-row) shrink-0 items-center border-b border-border px-3">
-      <span class="truncate text-xs font-semibold tracking-wide text-muted-foreground">
-        {{ t('rail.database') }}
-      </span>
-    </div>
-
-    <!-- persistent search bar with the panel's three actions beside it:
-         aligns with the workspace query strip (baseline 2); the tree
-         mirrors typed queries into the input; Esc clears (from either
-         surface) -->
-    <div class="flex h-(--chrome-row) shrink-0 items-center gap-1 border-b border-border px-2">
-      <div
-        class="flex h-(--chrome-control) min-w-0 flex-1 items-center gap-1.5 rounded border border-border bg-card px-2 transition-colors focus-within:border-ring"
-      >
-        <Search class="size-3 shrink-0 text-muted-foreground" />
-        <input
-          ref="searchInput"
-          :value="query"
-          :placeholder="t('schemaTree.searchPlaceholder')"
-          class="h-full min-w-0 flex-1 bg-transparent text-2xs outline-none placeholder:text-muted-foreground/60"
-          @input="onSearchInput"
-          @keydown="onSearchKeydown"
-        />
-        <!-- hit counter for the filtered walk: position / total -->
-        <span
-          v-if="query"
-          aria-live="polite"
-          class="shrink-0 text-3xs tabular-nums text-muted-foreground"
-        >
-          {{ walkIndex }}/{{ walkRows.length }}
-        </span>
-        <button
-          v-if="query"
-          class="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-          :title="t('schemaTree.searchClear')"
-          @click="onSearchClear"
-        >
-          <X class="size-2.5" />
-        </button>
-      </div>
-      <button
-        class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-        :title="t('relations.title')"
-        @click="emit('open-relations')"
-      >
-        <Network class="size-3" />
-      </button>
-      <button
-        class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-        :title="t('connections.title')"
-        @click="emit('open-connections')"
-      >
-        <Settings2 class="size-3" />
-      </button>
-      <button
-        class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-        :title="t('connections.new')"
-        @click="emit('create-connection')"
-      >
-        <Plus class="size-3" />
-      </button>
-    </div>
+    <SchemaTreeToolbar
+      ref="toolbar"
+      v-model:query="query"
+      :counter="query ? `${walkIndex}/${walkRows.length}` : undefined"
+      :create-title="t('connections.new')"
+      :sidebar-open="workspace.sidebarOpen"
+      @search-keydown="onSearchKeydown"
+      @search-clear="onSearchClear"
+      @create-connection="emit('create-connection')"
+      @toggle-sidebar="workspace.toggleSidebar()"
+    />
 
     <!-- Body states pin above the scroll area: they describe the tree
          as a whole, and the virtual window assumes the scroll box

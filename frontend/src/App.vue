@@ -217,8 +217,6 @@ onMounted(() => void relationsStore.loadEdges())
           :relations-mode="workspace.activeTab?.kind === 'canvas'"
           @create-connection="openConnectionForm(null)"
           @edit-connection="openConnectionForm"
-          @open-connections="connectionsOpen = true"
-          @open-relations="workspace.openCanvas()"
           @inspect-table="workspace.openDock"
         />
       </aside>
