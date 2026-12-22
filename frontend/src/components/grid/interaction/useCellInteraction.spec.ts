@@ -570,6 +570,22 @@ describe('edit session', () => {
     expect(grid.editing.value).toBe(false)
   })
 
+  it('accepts the next edit after focus leaves during composition', () => {
+    const { grid, events } = focused()
+    grid.cellKeydown(key('F2'))
+    grid.compositionStart()
+    grid.editInput({ target: { value: 'zhongw' } } as unknown as Event)
+    grid.clearFocus()
+    expect(events.cellEdit).not.toHaveBeenCalled()
+    expect(grid.composing.value).toBe(false)
+
+    grid.pressCell(mouse(100, 100, 1100), 1, 1)
+    grid.cellKeydown(key('F2'))
+    grid.editInput({ target: { value: 'next' } } as unknown as Event)
+    grid.cellKeydown(key('Enter'))
+    expect(events.cellEdit).toHaveBeenCalledWith({ row: 1, column: 'name', text: 'next' })
+  })
+
   it('blur commits the session (the spec default)', () => {
     const { grid, events } = focused()
     grid.cellKeydown(key('F2'))

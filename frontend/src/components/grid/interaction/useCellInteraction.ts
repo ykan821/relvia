@@ -699,6 +699,8 @@ export function useCellInteraction(host: CellInteractionHost) {
   }
 
   function cancelEdit(): void {
+    // Removing the input can interrupt composition without a compositionend event.
+    composing.value = false
     editing.value = false
     editFill.value = null
     fillPendingKeys.value = cellSet()
