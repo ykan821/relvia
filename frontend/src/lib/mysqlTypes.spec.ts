@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   familyWordOf,
+  formatColumnType,
   joinTypeText,
   splitTypeText,
   typeValueText,
@@ -9,6 +10,21 @@ import {
   withTypeParams,
   withUnsignedInHead,
 } from './mysqlTypes'
+
+describe('formatColumnType', () => {
+  it('lowercases type names and modifiers without reordering them', () => {
+    expect(formatColumnType('UNSIGNED BIGINT')).toBe('unsigned bigint')
+    expect(formatColumnType('DECIMAL(10, 2) UNSIGNED')).toBe('decimal(10, 2) unsigned')
+    expect(formatColumnType('varchar(255)')).toBe('varchar(255)')
+    expect(formatColumnType('')).toBe('')
+  })
+
+  it('preserves member text, including quotes and parentheses', () => {
+    expect(formatColumnType("ENUM('Pending','A)B','It''s OK')")).toBe("enum('Pending','A)B','It''s OK')")
+    expect(formatColumnType("SET('Read','Write')")).toBe("set('Read','Write')")
+    expect(formatColumnType("ENUM('Open'")).toBe("enum('Open'")
+  })
+})
 
 describe('splitTypeText', () => {
   it('splits the parameters off the family', () => {

@@ -27,6 +27,16 @@ export const MYSQL_TYPE_OPTIONS: readonly string[] = [
   'set',
 ]
 
+/** Only presentation changes. Keep parameters verbatim, including case,
+ *  spacing and parentheses inside ENUM and SET members. */
+export function formatColumnType(type: string): string {
+  const open = type.indexOf('(')
+  if (open < 0) return type.toLowerCase()
+  const close = type.lastIndexOf(')')
+  const end = close > open ? close + 1 : type.length
+  return type.slice(0, open).toLowerCase() + type.slice(open, end) + type.slice(end).toLowerCase()
+}
+
 /** Whether a column of this type carries magnitude-comparable values
  *  (the grid's right-aligned display convention). Keyword match stays
  *  immune to modifier order ("UNSIGNED BIGINT" vs "BIGINT UNSIGNED" —

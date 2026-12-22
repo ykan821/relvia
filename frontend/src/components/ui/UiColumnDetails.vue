@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { formatColumnType } from '@/lib/mysqlTypes'
 import { PopoverAnchor, PopoverContent, PopoverPortal, PopoverRoot } from 'reka-ui'
 import type { ColumnMeta, FK } from '@/api/metadata'
 
@@ -42,7 +43,7 @@ const columnDefault = computed(() => {
         <div :id="detailsId" class="space-y-0.5 wrap-anywhere">
           <div class="flex flex-wrap items-baseline gap-x-1.5">
             <strong class="font-semibold">{{ column.name }}</strong>
-            <code class="font-mono text-muted-foreground">{{ column.type }}</code>
+            <code class="font-mono text-muted-foreground">{{ formatColumnType(column.type) }}</code>
             <span v-if="column.is_primary" class="text-3xs font-medium text-warning-text">PK</span>
             <span v-if="columnReferences?.length" class="text-3xs font-medium text-info-text">FK</span>
           </div>

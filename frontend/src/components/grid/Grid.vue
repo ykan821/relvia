@@ -44,7 +44,7 @@ import GridOverlayCell from './GridOverlayCell.vue'
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { useSettingsStore } from '@/stores/settings'
 import { binaryLabel, isBinaryValue } from '@/lib/cellDisplay'
-import { isMagnitudeType } from '@/lib/mysqlTypes'
+import { formatColumnType, isMagnitudeType } from '@/lib/mysqlTypes'
 import type { GridColumn } from './contract'
 import { cellDisplay, cellMarks, isNull } from '@/lib/cellDisplay'
 import { mutedItalicOf } from './paint'
@@ -2332,7 +2332,7 @@ defineExpose({
             v-if="showHeaderTypes"
             class="h-4 truncate font-normal text-type leading-4 text-muted-foreground"
           >
-            {{ view.column.type }}
+            {{ formatColumnType(view.column.type) }}
           </div>
           <div
             v-if="showHeaderComments"

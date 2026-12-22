@@ -10,6 +10,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { formatColumnType } from '@/lib/mysqlTypes'
 import { Filter, Link2 } from 'lucide-vue-next'
 import { ComboboxContent, ComboboxInput, ComboboxItem, ComboboxRoot } from 'reka-ui'
 import { highlightSpans, validateWhere, type HighlightSpan, type ParseFailure } from './whereParser'
@@ -296,8 +297,8 @@ function onInputContext(event: MouseEvent): void {
                 </UiColumnLabel>
                 <span
                   class="ml-auto max-w-[40%] shrink-0 truncate text-3xs text-muted-foreground"
-                  :title="column.type"
-                  >{{ column.type }}</span
+                  :title="formatColumnType(column.type)"
+                  >{{ formatColumnType(column.type) }}</span
                 >
               </ComboboxItem>
             </template>

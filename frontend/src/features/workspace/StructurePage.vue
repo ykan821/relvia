@@ -86,7 +86,7 @@ import {
   triggerRowValues,
 } from '@/lib/triggerGridColumns'
 import { FK_ACTION_DDL_WORDS } from '@/lib/foreignKeyActions'
-import { MYSQL_TYPE_OPTIONS, joinTypeText, splitTypeText, typeValueText } from '@/lib/mysqlTypes'
+import { formatColumnType, MYSQL_TYPE_OPTIONS, joinTypeText, splitTypeText, typeValueText } from '@/lib/mysqlTypes'
 import { defaultCellText, defaultFromCellText } from '@/lib/mysqlDefaults'
 import { unsignedInHead, withUnsignedInHead } from '@/lib/mysqlTypes'
 import type { ForeignKeyMeta } from '@/api/metadata'
@@ -479,7 +479,7 @@ function mirrorCell(
         row: rowIndex,
         column,
         type: 'text',
-        value,
+        value: column === 'Type' && typeof value === 'string' ? formatColumnType(value) : value,
         tabId: props.tab.id,
         editable: editable && column !== 'Type' && !editLocked.value,
       }
@@ -882,13 +882,20 @@ const fieldsSession = useStructureGrid({
 const {
   gridEl: fieldsGridEl,
   grid: fieldsGrid,
-  rows: fieldsRows,
   deletedRows: fieldsDeletedRows,
   changedCells: fieldsChangedCells,
   widthOverrides: fieldsWidthOverrides,
   pasteIntoCell: fieldsPasteIntoCell,
   onPaste: onFieldsGridPaste,
 } = fieldsSession
+
+// Keep the controller's original values for editing and clipboard operations.
+const fieldsRows = computed(() => fieldsSession.rows.value.map((row) => {
+  const type = row[1]
+  if (typeof type !== 'string') return row
+  const label = formatColumnType(type)
+  return label === type ? row : [row[0], label, ...row.slice(2)]
+}))
 
 /** The selected row's current column — the attribute form's untouched
  *  baseline (fallback values and staged marks read it). */
