@@ -161,6 +161,7 @@ const props = withDefaults(defineProps<{
   /** Instance pin for the row-number gutter — absent follows the
    *  global settings store; pinned hosts decouple from its flips. */
   rowNumbers?: boolean
+  preservePositionOnDeactivate?: boolean
   /** Instance pins for the header's type and comment lines — absent
    *  follows the global settings store; pinned hosts decouple from
    *  its flips. */
@@ -964,23 +965,38 @@ onMounted(() => {
   document.addEventListener('mouseup', endDrags)
   document.addEventListener('pointerdown', onOutsidePress, true)
 })
+// KeepAlive removes the viewport before deactivation hooks run. Remember
+// both offsets while the element still has a layout box.
+let savedTop = 0
+let savedLeft = 0
+let syncFrame = 0
+onBeforeUnmount(() => cancelAnimationFrame(syncFrame))
+
 // Deactivated instances stay alive (KeepAlive unmounts nothing), so
 // document-level listening is armed only while activated; the repeated
 // add is idempotent for the mount path.
 onActivated(() => {
   forceVirtualizerSync()
+  const element = viewport.value
+  if (props.preservePositionOnDeactivate && element) {
+    viewportWidth.value = element.clientWidth
+    element.scrollTop = savedTop
+    element.scrollLeft = savedLeft
+    onScroll()
+  }
   // The re-attach frame can leave the visible range stale (the blank
   // strip at the return edge). One pixel out and back, a frame apart,
   // fires two real scroll events and re-derives the range through the
   // virtualizer's own listeners — a same-frame write-back dispatches
   // none.
-  requestAnimationFrame(() => {
+  syncFrame = requestAnimationFrame(() => {
     const el = viewport.value
     if (!el || el.scrollHeight <= el.clientHeight) return
     const top = el.scrollTop
-    el.scrollTop = top === 0 ? 1 : top - 1
-    requestAnimationFrame(() => {
-      el.scrollTop = top
+    const offset = top === 0 ? 1 : top - 1
+    el.scrollTop = offset
+    syncFrame = requestAnimationFrame(() => {
+      if (el.scrollTop === offset) el.scrollTop = top
     })
   })
   document.addEventListener('keydown', handlers.columnKeydown)
@@ -991,10 +1007,11 @@ onDeactivated(() => {
   document.removeEventListener('keydown', handlers.columnKeydown)
   document.removeEventListener('mouseup', endDrags)
   document.removeEventListener('pointerdown', onOutsidePress, true)
-  // Settle the edit session before the freeze: a parked focused input
-  // would consume the next press after reactivation (it reads as
-  // native caret territory). The draft commits; nothing survives focus.
-  handlers.clearFocus()
+  cancelAnimationFrame(syncFrame)
+  // End editing without losing the cell anchor. An unfinished IME
+  // composition still follows the grid's existing cancellation path.
+  if (props.preservePositionOnDeactivate && !composing.value) handlers.editBlur()
+  else handlers.clearFocus()
   handlers.resetDrag()
   endResize()
   hoveredRow.value = -1 // the pointer is elsewhere; the stripe must not persist
@@ -1491,7 +1508,11 @@ let renderedRange = { start: 0, end: 0 }
 
 function onScroll(): void {
   const element = viewport.value
-  if (!element) return
+  if (!element || !element.isConnected) return
+  if (props.preservePositionOnDeactivate) {
+    savedTop = element.scrollTop
+    savedLeft = element.scrollLeft
+  }
   if (revealedColumn.value && revealedColumn.value.left !== element.scrollLeft) {
     revealedColumn.value = null
   }
@@ -2137,6 +2158,8 @@ function cellClasses(index: number, value: unknown): string[] {
 watch(
   () => props.scrollResetEpoch,
   () => {
+    savedTop = 0
+    savedLeft = 0
     const element = viewport.value
     if (!element) return
     element.scrollTop = 0

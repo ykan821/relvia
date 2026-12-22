@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue'
 import type { CellIconEntry, GridColumn } from './contract'
 import type { CellEditorFn } from './interaction/cellEditor'
 import type { GridEngineSurface } from './controller'
@@ -155,6 +155,46 @@ function mountGrid(harness: Harness = {}) {
 }
 
 describe('Grid', () => {
+  it('restores the selection, focused cell and both scroll offsets when a cached grid returns', async () => {
+    const active = ref(true)
+    const columns = [{ name: 'title', type: 'VARCHAR' }]
+    const rows = Array.from({ length: virtualWindow.rows }, (_, row) => [String(row)])
+    const instance = useGridInstance({
+      engine: () => engineStub({}),
+      props: () => ({ columns, rows, editable: true }),
+      events: {},
+    })
+    const wrapper = mount(defineComponent({
+      setup: () => () => h(KeepAlive, null, {
+        default: () => active.value
+          ? h(Grid, { instance, columns, rows, preservePositionOnDeactivate: true })
+          : null,
+      }),
+    }), { attachTo: document.body, global: { plugins: [createPinia(), i18n] } })
+    try {
+      const viewport = wrapper.get('div.overflow-auto.select-text')
+      const element = viewport.element as HTMLElement
+      const event = mouseEvent()
+      Object.defineProperty(event, 'ctrlKey', { value: true })
+      instance.handlers.pressCell(event, 2, 0)
+      element.scrollTop = 56
+      element.scrollLeft = 40
+      await viewport.trigger('scroll')
+      active.value = false
+      await nextTick()
+      element.scrollTop = 0
+      element.scrollLeft = 0
+      active.value = true
+      await nextTick()
+      expect(instance.view.focusedCell).toEqual({ row: 2, column: 0 })
+      expect(instance.view.selectedCells.size).toBe(1)
+      expect(element.scrollTop).toBe(56)
+      expect(element.scrollLeft).toBe(40)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('renders one row header per virtual row', () => {
     const { wrapper } = mountGrid()
     const buttons = wrapper.findAll('button[data-index].cursor-default')

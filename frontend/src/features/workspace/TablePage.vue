@@ -5,7 +5,7 @@
  * plumbing around the query lifecycle (useTableQuery) — this component
  * is the composition layer, the pieces own their logic.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ChevronLeft,
@@ -61,7 +61,7 @@ import { isStringType } from '@/lib/mysqlTypes'
 import GridFindStrip from './GridFindStrip.vue'
 import { stageInsertText } from '@/lib/insertColumn'
 import { fetchColumns, type ColumnMeta } from '@/api/metadata'
-import { useWorkspaceStore, type TableTab as TableTabInfo } from '@/stores/workspace'
+import { useWorkspaceStore, type PreviewCell, type TableTab as TableTabInfo } from '@/stores/workspace'
 import { useSettingsStore } from '@/stores/settings'
 import ColumnPanel from './ColumnPanel.vue'
 import FilterBar from './FilterBar.vue'
@@ -645,8 +645,24 @@ onBeforeUnmount(() => {
 
 // A replacing load invalidates the focused-cell mirror in the bottom
 // dock — the projected cell belongs to a result set about to disappear.
+let preview: PreviewCell | null = null
 watch(loading, (busy) => {
-  if (busy) workspace.previewCell = null
+  if (busy && workspace.activeTabId === props.tab.id) workspace.previewCell = null
+})
+
+// The outgoing grid may still emit a blur while both tabs change state.
+onActivated(async () => {
+  await nextTick()
+  if (workspace.activeTabId !== props.tab.id || loading.value) return
+  workspace.previewCell = preview
+  // The tab activates on pointerdown, before the browser focuses its button.
+  requestAnimationFrame(() => {
+    if (workspace.activeTabId !== props.tab.id || loading.value) return
+    if (document.activeElement?.getAttribute('data-tab-id') !== props.tab.id) return
+    const grid = dataTableEl.value
+    const cell = grid?.focusedCell
+    if (cell) grid.focusEditInput(cell.row, cell.column)
+  })
 })
 
 // Preview-panel wiring: the grid's current projection reaches the dock
@@ -658,16 +674,14 @@ watch(loading, (busy) => {
 function onCellFocus(
   cell: { row: number; column: string; type: string; value: unknown; editable?: boolean } | null,
 ): void {
-  if (!cell) {
-    workspace.previewCell = null
-    return
-  }
-  const fresh = resolveDisplayRow(cell.row)?.kind === 'identity'
-  workspace.previewCell = {
-    ...cell,
-    tabId: props.tab.id,
-    ...(fresh ? { origin: 'insert' as const } : {}),
-  }
+  preview = cell
+    ? {
+        ...cell,
+        tabId: props.tab.id,
+        ...(resolveDisplayRow(cell.row)?.kind === 'identity' ? { origin: 'insert' as const } : {}),
+      }
+    : null
+  if (workspace.activeTabId === props.tab.id && !loading.value) workspace.previewCell = preview
 }
 
 watch(
@@ -1389,6 +1403,7 @@ onMounted(async () => {
           v-if="result"
           ref="dataTableEl"
           :instance="dataGrid"
+          preserve-position-on-deactivate
           :columns="result.columns"
           :rows="displayRows"
           :cell-editor="dateCellEditor"
