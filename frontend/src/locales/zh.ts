@@ -332,7 +332,8 @@ export default {
     hideConfirmBody: '列「{column}」有 {n} 处未提交修改，隐藏将丢弃这些修改。',
     hideConfirmDiscard: '丢弃并隐藏',
     cancel: '取消',
-    discard: '全部还原',
+    discard: '放弃',
+    discardTitle: '放弃当前页签的全部未提交修改',
   },
   headerMenu: {
     sortAsc: '升序',

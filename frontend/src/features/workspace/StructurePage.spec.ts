@@ -517,7 +517,10 @@ describe('the fields grid write verbs', () => {
     machineOf(wrapper).clickCell(mouse(), 1, columnIndex(wrapper, 'Key'))
     await flushPromises()
     expect(staged(wrapper)).toBe(true)
-    await verbButton(wrapper, '全部还原')!.trigger('click')
+    const discard = verbButton(wrapper, '放弃')!
+    expect(discard.attributes('title')).toBe('放弃当前页签的全部未提交修改')
+    expect(discard.attributes('aria-label')).toBe(discard.attributes('title'))
+    await discard.trigger('click')
     await flushPromises()
     expect(staged(wrapper)).toBe(false)
   })

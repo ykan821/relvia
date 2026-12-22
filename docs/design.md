@@ -146,7 +146,7 @@
 | 命令 | `Command` | 对象详情 | `PanelRight` |
 | 数据库 | `Database` | 收藏 | `Star` |
 | 最近访问 | `History` | SQL 查询（Rail） | `CodeXml` |
-| 页签列表 | `List` | | |
+| 页签列表 | `List` | 放弃当前页签的全部未提交修改 | `FileX2` |
 
 ### 树节点着色规则
 

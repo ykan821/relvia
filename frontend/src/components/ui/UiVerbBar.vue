@@ -8,7 +8,7 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Check, CircleStop, RotateCcw } from 'lucide-vue-next'
+import { Check, CircleStop, FileX2 } from 'lucide-vue-next'
 import UiButton from './UiButton.vue'
 import type { EditSessionContract } from './verbBar'
 
@@ -28,8 +28,8 @@ const canDiscard = computed(() => props.contract?.canDiscard.value ?? false)
 <template>
   <div class="flex h-(--chrome-row) shrink-0 items-center gap-2 border-t border-border bg-(--head) px-2">
     <slot name="row-verbs" />
-    <div v-if="$slots['row-verbs'] && contract" class="h-4 w-px shrink-0 bg-muted-foreground/25" />
-    <div v-if="contract" class="flex items-center gap-0.5">
+    <div v-if="$slots['row-verbs'] && contract" class="h-4 w-px shrink-0 bg-border" />
+    <div v-if="contract" class="flex shrink-0 items-center gap-1">
       <UiButton
         class="h-(--chrome-control)"
         :variant="pending > 0 ? 'primary' : 'ghost'"
@@ -49,7 +49,10 @@ const canDiscard = computed(() => props.contract?.canDiscard.value ?? false)
         @click="contract?.stop()"
       >
         <CircleStop class="size-3" />
-        {{ t('workspace.stop') }}
+        <span class="grid">
+          <span class="invisible col-start-1 row-start-1" aria-hidden="true">{{ t('edit.discard') }}</span>
+          <span class="col-start-1 row-start-1">{{ t('workspace.stop') }}</span>
+        </span>
       </UiButton>
       <UiButton
         v-else
@@ -57,10 +60,12 @@ const canDiscard = computed(() => props.contract?.canDiscard.value ?? false)
         size="sm"
         class="h-(--chrome-control)"
         :class="pending > 0 ? 'text-error-text' : ''"
+        :title="t('edit.discardTitle')"
+        :aria-label="t('edit.discardTitle')"
         :disabled="!canDiscard"
         @click="contract?.discard()"
       >
-        <RotateCcw class="size-3" />
+        <FileX2 class="size-3" />
         {{ t('edit.discard') }}
       </UiButton>
     </div>

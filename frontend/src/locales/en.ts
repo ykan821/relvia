@@ -336,7 +336,8 @@ export default {
       'Column "{column}" has {n} uncommitted edit(s); hiding discards them.',
     hideConfirmDiscard: 'Discard and Hide',
     cancel: 'Cancel',
-    discard: 'Revert all',
+    discard: 'Discard',
+    discardTitle: 'Discard all uncommitted changes in this tab',
   },
   headerMenu: {
     sortAsc: 'ASC',
