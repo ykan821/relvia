@@ -83,6 +83,7 @@ const props = defineProps<{
    *  nothing (the session gates in the paint watches below); the flag
    *  is those gates' witness. */
   editing: boolean
+  bitmapDraft: boolean
   /** The machine's row tones and column marks — the one projection
    *  every consumer reads. Its identity changes whenever a paint input
    *  (hover, focus, selection, the ghost column's name) moves. */
@@ -318,6 +319,7 @@ const paintInputs = computed(() => [
   props.virtualRows,
   props.focusedCell,
   props.editing,
+  props.bitmapDraft,
   props.decorations,
   props.ghost,
   props.contentWidth,
@@ -337,7 +339,7 @@ watch(paintInputs, schedule)
 let paintedPending = false
 
 /** Staged-data flips during a plain single-cell edit paint nothing:
- *  the native input draws the draft throughout the edit session.
+ *  the native input takes over as soon as the draft changes.
  *  The commit's flip lands after `editing` has cleared,
  *  so it repaints; a host replacing data mid-session bumps dataEpoch,
  *  which aborts the session before its rows arrive. */
@@ -709,7 +711,7 @@ function draw(): void {
       const y = row.start - scrollTop
       if (y + rowHeight <= 0 || y >= height) continue
       const index = row.index
-      if (index === focusRow && props.editing) continue
+      if (index === focusRow && props.editing && !props.bitmapDraft) continue
       if (props.isIconCell(index, view.index)) continue
       const value = props.previewText(index, view.index, props.rows[index]?.[view.index] ?? null)
       const text = displayedText(

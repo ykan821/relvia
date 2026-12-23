@@ -1838,6 +1838,37 @@ const editorCell = computed(() => {
   }
 })
 
+// Keep the original glyphs on the canvas only while the entire value
+// fits beside the editor controls. Measure after Vue applies the input
+// value and padding so a long draft is editable from the first frame.
+const bitmapDraft = ref(false)
+watch(
+  [editorInput, editorCell, editing, editDiverged, composing, editDraft, dateKind, comboOptions, textAction],
+  (_, __, onCleanup) => {
+    const input = editorInput.value
+    const cell = editorCell.value
+    if (!input || !cell || !editing.value || composing.value || editDiverged.value ||
+        !editDraft.value || editDraft.value !== focusDisplay(cell.value) ||
+        (isMagnitudeType(cell.column.type) && (dateKind.value || comboOptions.value !== null || textAction.value))) {
+      bitmapDraft.value = false
+      return
+    }
+    const measure = () => {
+      bitmapDraft.value = input.clientWidth > 0 && input.scrollWidth <= input.clientWidth && input.scrollLeft === 0
+    }
+    measure()
+    document.fonts?.addEventListener('loadingdone', measure)
+    input.addEventListener('transitionend', measure)
+    input.addEventListener('scroll', measure)
+    onCleanup(() => {
+      document.fonts?.removeEventListener('loadingdone', measure)
+      input.removeEventListener('transitionend', measure)
+      input.removeEventListener('scroll', measure)
+    })
+  },
+  { flush: 'post' },
+)
+
 watch(editorCell, () => {
   if (overlayOpen.value) scheduleOverlay()
 })
@@ -2472,6 +2503,7 @@ defineExpose({
           :content-width="totalWidth"
           :focused-cell="focusedCell"
           :editing="editing"
+          :bitmap-draft="bitmapDraft"
           :decorations="bodyDecorations"
           :preview-text="previewText"
           :fill-draft="editDraft"
@@ -2575,12 +2607,15 @@ defineExpose({
               :readonly="!editing"
               class="absolute inset-0 h-full w-full cursor-text font-data text-data tabular-nums not-italic outline-none"
               :class="[
-                // The wrapper's left border already consumes one pixel.
-                editorCell.left > 0 ? 'pl-[7px]' : 'pl-2',
+                // Match the canvas's 8px inset at every UI scale. The wrapper
+                // already consumes one pixel when it has a left border.
+                editorCell.left > 0 ? 'pl-[7px]' : 'pl-[8px]',
                 // Keep the idle input interactive for caret placement.
-                // The native input shows the untruncated draft from the first edit frame.
                 editing
-                  ? 'bg-background text-foreground ring-1 ring-inset ' +
+                  ? (bitmapDraft
+                      ? 'bg-transparent text-transparent caret-foreground selection:bg-accent selection:text-accent-foreground '
+                      : 'bg-background text-foreground ') +
+                    'ring-1 ring-inset ' +
                     (editResolution === 'invalid'
                       ? 'ring-error'
                       : editDiverged
@@ -2594,7 +2629,7 @@ defineExpose({
                 editing &&
                   ((dateKind && dateKind !== 'time') || comboOptions !== null || textAction)
                   ? 'pr-6'
-                  : 'pr-2',
+                  : 'pr-[8px]',
               ]"
               spellcheck="false"
               @beforeinput="handlers.editBeforeinput"
