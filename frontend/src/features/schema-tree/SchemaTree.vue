@@ -283,10 +283,9 @@ function sectionDisabled(state: SectionState | undefined, key: Section): boolean
 function chooseSection(row: Extract<TreeRow, { level: 'sections' }>, key: Section): void {
   const state = row.state
   if (!state || sectionDisabled(state, key)) return
-  const { connectionId, schema, table } = row
   state.active = key
-  selectNode({ level: 'table', key: tableKey(connectionId, schema, table), connectionId, schema, table })
-  if (key !== 'fields' && !state.names) void loadSections(connectionId, schema, table)
+  selectNode(row)
+  if (key !== 'fields' && !state.names) void loadSections(row.connectionId, row.schema, row.table)
 }
 
 async function loadSections(connectionId: string, schema: string, table: string): Promise<void> {
@@ -364,7 +363,10 @@ const selectedNode = ref<SelectedNode | null>(null)
 let pickedDuringSearch = false
 
 function selectNode(selection: SelectedNode | TreeRow): void {
-  if (selection.level === 'sections' || selection.level === 'status') return
+  if (selection.level === 'sections' || selection.level === 'status') {
+    const { connectionId, schema, table } = selection
+    selection = { level: 'table', key: tableKey(connectionId, schema, table), connectionId, schema, table }
+  }
   if (queryActive.value) pickedDuringSearch = true
   selectedNode.value = selection
 }
@@ -548,6 +550,15 @@ function onTreeKeydown(event: KeyboardEvent): void {
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return
   if (composing || event.isComposing) return
+  const button = event.target
+  if (button instanceof HTMLButtonElement && button.parentElement?.role === 'group' &&
+      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    event.preventDefault()
+    const enabled = Array.from(button.parentElement.querySelectorAll<HTMLButtonElement>('button:enabled'))
+    const delta = event.key === 'ArrowLeft' ? -1 : 1
+    enabled[enabled.indexOf(button) + delta]?.focus()
+    return
+  }
   if (event.key.startsWith('Arrow')) {
     void nextTick(() => showColumnDetails(cursorRow()))
   }
@@ -997,6 +1008,14 @@ const mountedRows = computed<MountedRow[]>(() => {
 
 // Refresh and structure changes can invalidate an already expanded table.
 watch(mountedRows, (rows) => {
+  // Return focus before virtualization removes the focused control.
+  const focused = document.activeElement
+  if (focused instanceof HTMLButtonElement && treeScroll.value?.contains(focused)) {
+    const parent = focused.parentElement
+    if (parent?.role === 'group' && !rows.some(({ row }) => dataRowKey(row.level, row.key) === parent.id)) {
+      treeScroll.value.focus({ preventScroll: true })
+    }
+  }
   for (const { row } of rows) {
     if (row.level === 'sections' && !row.state) void loadSections(row.connectionId, row.schema, row.table)
   }
@@ -2453,6 +2472,7 @@ function openExportFromMenu(): void {
               :style="rowStyle(row, index)"
               class="absolute flex items-center gap-px pl-1.5 before:absolute before:inset-x-0 before:inset-y-0.5 before:border-b before:border-l before:border-border before:pointer-events-none"
               @mousedown.stop
+              @focusin="selectNode(row)"
               @keydown.enter.stop
               @keydown.space.stop
               @keydown.esc.stop="treeScroll?.focus()"
@@ -2466,6 +2486,7 @@ function openExportFromMenu(): void {
                 :title="section.key !== 'fields' && row.state?.error ? row.state.error : t(`structure.tabs.${section.key}`)"
                 :aria-label="t(`structure.tabs.${section.key}`)"
                 :aria-pressed="(row.state?.active ?? 'fields') === section.key"
+                :tabindex="(row.state?.active ?? 'fields') === section.key ? 0 : -1"
                 :disabled="sectionDisabled(row.state, section.key)"
                 class="flex h-6 min-w-0 max-w-6 flex-1 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-40 aria-pressed:bg-accent aria-pressed:text-primary"
                 @click="chooseSection(row, section.key)"
