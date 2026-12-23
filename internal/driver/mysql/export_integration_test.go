@@ -27,6 +27,7 @@ func TestExportIntegration(t *testing.T) {
 	if dsn == "" {
 		t.Skip("RV_TEST_MYSQL_DSN not set; skipping real-MySQL integration")
 	}
+	t.Parallel()
 	ctx := context.Background()
 
 	control, err := sql.Open("mysql", dsn)

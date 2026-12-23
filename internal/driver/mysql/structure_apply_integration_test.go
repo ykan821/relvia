@@ -26,6 +26,7 @@ func TestStructureIndexApplyIntegration(t *testing.T) {
 	if dsn == "" {
 		t.Skip("RV_TEST_MYSQL_DSN not set; skipping real-MySQL integration")
 	}
+	t.Parallel()
 	ctx := context.Background()
 
 	control, err := sql.Open("mysql", dsn)
@@ -34,7 +35,7 @@ func TestStructureIndexApplyIntegration(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = control.Close() })
 
-	schema := fmt.Sprintf("relvia_it_%d", time.Now().UnixNano())
+	schema := fmt.Sprintf("relvia_it_%s_%d", strings.ToLower(strings.TrimPrefix(t.Name(), "TestStructure")), time.Now().UnixNano())
 	exec := func(query string) {
 		t.Helper()
 		if _, err := control.ExecContext(ctx, query); err != nil {
@@ -217,6 +218,7 @@ func TestStructureForeignKeyApplyIntegration(t *testing.T) {
 	if dsn == "" {
 		t.Skip("RV_TEST_MYSQL_DSN not set; skipping real-MySQL integration")
 	}
+	t.Parallel()
 	ctx := context.Background()
 
 	control, err := sql.Open("mysql", dsn)
@@ -225,7 +227,7 @@ func TestStructureForeignKeyApplyIntegration(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = control.Close() })
 
-	schema := fmt.Sprintf("relvia_it_%d", time.Now().UnixNano())
+	schema := fmt.Sprintf("relvia_it_%s_%d", strings.ToLower(strings.TrimPrefix(t.Name(), "TestStructure")), time.Now().UnixNano())
 	exec := func(query string) {
 		t.Helper()
 		if _, err := control.ExecContext(ctx, query); err != nil {
@@ -410,6 +412,7 @@ func TestStructureCheckApplyIntegration(t *testing.T) {
 	if dsn == "" {
 		t.Skip("RV_TEST_MYSQL_DSN not set; skipping real-MySQL integration")
 	}
+	t.Parallel()
 	ctx := context.Background()
 
 	control, err := sql.Open("mysql", dsn)
@@ -418,7 +421,7 @@ func TestStructureCheckApplyIntegration(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = control.Close() })
 
-	schema := fmt.Sprintf("relvia_it_%d", time.Now().UnixNano())
+	schema := fmt.Sprintf("relvia_it_%s_%d", strings.ToLower(strings.TrimPrefix(t.Name(), "TestStructure")), time.Now().UnixNano())
 	exec := func(query string) {
 		t.Helper()
 		if _, err := control.ExecContext(ctx, query); err != nil {
@@ -609,6 +612,7 @@ func TestStructureTriggerApplyIntegration(t *testing.T) {
 	if dsn == "" {
 		t.Skip("RV_TEST_MYSQL_DSN not set; skipping real-MySQL integration")
 	}
+	t.Parallel()
 	ctx := context.Background()
 
 	control, err := sql.Open("mysql", dsn)
@@ -617,7 +621,7 @@ func TestStructureTriggerApplyIntegration(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = control.Close() })
 
-	schema := fmt.Sprintf("relvia_it_%d", time.Now().UnixNano())
+	schema := fmt.Sprintf("relvia_it_%s_%d", strings.ToLower(strings.TrimPrefix(t.Name(), "TestStructure")), time.Now().UnixNano())
 	exec := func(query string) {
 		t.Helper()
 		if _, err := control.ExecContext(ctx, query); err != nil {
@@ -871,6 +875,7 @@ func TestStructureTableOptionsApplyIntegration(t *testing.T) {
 	if dsn == "" {
 		t.Skip("RV_TEST_MYSQL_DSN not set; skipping real-MySQL integration")
 	}
+	t.Parallel()
 	ctx := context.Background()
 
 	control, err := sql.Open("mysql", dsn)
@@ -879,7 +884,7 @@ func TestStructureTableOptionsApplyIntegration(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = control.Close() })
 
-	schema := fmt.Sprintf("relvia_it_%d", time.Now().UnixNano())
+	schema := fmt.Sprintf("relvia_it_%s_%d", strings.ToLower(strings.TrimPrefix(t.Name(), "TestStructure")), time.Now().UnixNano())
 	exec := func(query string) {
 		t.Helper()
 		if _, err := control.ExecContext(ctx, query); err != nil {
