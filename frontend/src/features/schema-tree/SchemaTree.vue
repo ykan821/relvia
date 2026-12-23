@@ -277,7 +277,7 @@ watch(() => workspace.structureApplied, (change) => {
 })
 
 function sectionDisabled(state: SectionState | undefined, key: Section): boolean {
-  return key !== 'fields' && (!state || state.loading || state.denied || state.names?.[key].length === 0)
+  return key !== 'fields' && !state?.names?.[key].length
 }
 
 function chooseSection(row: Extract<TreeRow, { level: 'sections' }>, key: Section): void {
@@ -285,7 +285,6 @@ function chooseSection(row: Extract<TreeRow, { level: 'sections' }>, key: Sectio
   if (!state || sectionDisabled(state, key)) return
   state.active = key
   selectNode(row)
-  if (key !== 'fields' && !state.names) void loadSections(row.connectionId, row.schema, row.table)
 }
 
 async function loadSections(connectionId: string, schema: string, table: string): Promise<void> {
@@ -295,20 +294,17 @@ async function loadSections(connectionId: string, schema: string, table: string)
   }
   const state = sectionsByTable.value.get(key)!
   if (state.loading || state.names || state.denied) return
-  state.error = ''
   state.loading = true
   const epoch = currentConnectionEpoch(connectionId)
   try {
     const info = await fetchTableInfo(connectionId, schema, table)
     if (currentConnectionEpoch(connectionId) !== epoch || sectionsByTable.value.get(key) !== state) return
+    state.error = ''
     state.names = {
       indexes: (info.indexes ?? []).map((entry) => entry.name),
       foreignKeys: (info.foreign_key_constraints ?? []).map((entry) => entry.name),
       triggers: (info.triggers ?? []).map((entry) => entry.name),
       checks: (info.check_constraints ?? []).map((entry) => entry.name),
-    }
-    if (state.active !== 'fields' && state.names[state.active].length === 0) {
-      state.active = 'fields'
     }
   } catch (error) {
     if (currentConnectionEpoch(connectionId) !== epoch || sectionsByTable.value.get(key) !== state) return
@@ -791,7 +787,7 @@ watch(emptyCategory, (empty) => {
 
 type TreeRow =
   | { level: 'sections'; key: string; connectionId: string; schema: string; table: string; depth: number; state?: SectionState }
-  | { level: 'status'; key: string; connectionId: string; schema: string; table: string; depth: number; state: SectionState; parent: Extract<TreeRow, { level: 'sections' }> }
+  | { level: 'status'; key: string; connectionId: string; schema: string; table: string; depth: number; state: SectionState }
   | { level: 'member'; key: string; connectionId: string; schema: string; table: string; depth: number; name: string; icon: typeof ListOrdered }
   | { level: 'connection'; key: string; connectionId: string; depth: number; meta: ConnConfig }
   | { level: 'schema'; key: string; connectionId: string; schema: string; depth: number }
@@ -840,16 +836,14 @@ const visibleRows = computed<TreeRow[]>(() => {
           const key = sectionKey(connection.id, schema.name, table.name)
           const state = sectionsByTable.value.get(key)
           const path = { connectionId: connection.id, schema: schema.name, table: table.name, depth: 3 }
-          const parent = { ...path, level: 'sections' as const, key, state }
-          rows.push(parent)
+          rows.push({ ...path, level: 'sections', key, state })
+          // A failed group lookup does not invalidate the columns. Keep
+          // the status row in place during a retry so fields stay put.
+          if (state?.error) rows.push({ ...path, level: 'status', key, state })
           if (state && state.active !== 'fields') {
-            if (state.loading || state.error) {
-              rows.push({ ...path, level: 'status', key, state, parent })
-            } else {
-              const icon = sections.find((section) => section.key === state.active)!.icon
-              for (const name of state.names?.[state.active] ?? []) {
-                rows.push({ ...path, level: 'member', key: JSON.stringify([key, state.active, name]), name, icon })
-              }
+            const icon = sections.find((section) => section.key === state.active)!.icon
+            for (const name of state.names?.[state.active] ?? []) {
+              rows.push({ ...path, level: 'member', key: JSON.stringify([key, state.active, name]), name, icon })
             }
             continue
           }
@@ -1012,7 +1006,8 @@ watch(mountedRows, (rows) => {
   const focused = document.activeElement
   if (focused instanceof HTMLButtonElement && treeScroll.value?.contains(focused)) {
     const parent = focused.parentElement
-    if (parent?.role === 'group' && !rows.some(({ row }) => dataRowKey(row.level, row.key) === parent.id)) {
+    if (parent?.matches('[role="group"], [role="status"]') &&
+        !rows.some(({ row }) => dataRowKey(row.level, row.key) === parent.id)) {
       treeScroll.value.focus({ preventScroll: true })
     }
   }
@@ -2468,6 +2463,7 @@ function openExportFromMenu(): void {
               v-else-if="row.level === 'sections'"
               role="group"
               :aria-label="row.table"
+              :aria-busy="row.state?.loading"
               :id="dataRowKey(row.level, row.key)"
               :style="rowStyle(row, index)"
               class="absolute flex items-center gap-px pl-1.5 before:absolute before:inset-x-0 before:inset-y-0.5 before:border-b before:border-l before:border-border before:pointer-events-none"
@@ -2483,7 +2479,7 @@ function openExportFromMenu(): void {
                 v-for="section in sections"
                 :key="section.key"
                 type="button"
-                :title="section.key !== 'fields' && row.state?.error ? row.state.error : t(`structure.tabs.${section.key}`)"
+                :title="t(`structure.tabs.${section.key}`)"
                 :aria-label="t(`structure.tabs.${section.key}`)"
                 :aria-pressed="(row.state?.active ?? 'fields') === section.key"
                 :tabindex="(row.state?.active ?? 'fields') === section.key ? 0 : -1"
@@ -2503,6 +2499,7 @@ function openExportFromMenu(): void {
             </div>
             <div
               v-else-if="row.level === 'status'"
+              :id="dataRowKey(row.level, row.key)"
               :style="rowStyle(row, index)"
               class="absolute flex items-center gap-1 border-l border-border/65 pl-2 pr-1 text-2xs text-muted-foreground"
               role="status"
@@ -2518,8 +2515,15 @@ function openExportFromMenu(): void {
                   class="shrink-0 cursor-pointer rounded text-muted-foreground hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
                   :title="t('tableMenu.refresh')"
                   @mousedown.stop
-                  @keydown.stop
-                  @click="chooseSection(row.parent, row.state.active)"
+                  @focus="selectNode(row)"
+                  @keydown.enter.stop
+                  @keydown.space.stop
+                  @keydown.left.stop
+                  @keydown.right.stop
+                  @keydown.esc.stop="treeScroll?.focus()"
+                  @keydown.up="treeScroll?.focus()"
+                  @keydown.down="treeScroll?.focus()"
+                  @click="treeScroll?.focus({ preventScroll: true }); loadSections(row.connectionId, row.schema, row.table)"
                 ><RotateCw class="size-3.5" /></button>
               </template>
             </div>
