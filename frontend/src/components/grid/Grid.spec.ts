@@ -258,7 +258,7 @@ describe('Grid', () => {
     await nextTick()
     const buttons = wrapper.findAll('button[data-index].cursor-default')
     expect(buttons[3].classes()).toContain('bg-error/12')
-    expect(buttons[4].classes()).toContain('bg-muted/50')
+    expect(buttons[4].classes()).toContain('bg-warning/15')
   })
 
   it('falls back to the zebra stripe on odd rows when the setting asks', async () => {

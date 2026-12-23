@@ -207,6 +207,7 @@ export default {
       removeFields: '删除字段（{count} 个）',
       restoreFields: '恢复字段（{count} 个）',
       moveUp: '上移字段',
+      revertFieldOrder: '撤销排序',
       moveDown: '下移字段',
       addIndex: '添加索引',
       insertIndex: '插入索引',

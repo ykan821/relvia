@@ -859,7 +859,7 @@ onBeforeUnmount(() => {
     <div class="border-l border-border/70" data-pal="columnLine"></div>
     <span class="font-mono text-data" data-pal="font">0</span>
     <div class="bg-error/12" data-pal="deleted"></div>
-    <div class="bg-muted/50" data-pal="moved"></div>
+    <div class="bg-warning/15" data-pal="moved"></div>
     <div class="bg-muted/40" data-pal="hovered"></div>
     <div class="bg-muted/30" data-pal="zebra"></div>
     <div class="bg-warning/8" data-pal="changed"></div>

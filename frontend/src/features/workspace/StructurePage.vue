@@ -31,6 +31,7 @@ import {
   SquarePen,
   Trash2,
   TriangleAlert,
+  Undo2,
 } from 'lucide-vue-next'
 import Grid from '@/components/grid/Grid.vue'
 import DraftCellMenu from '@/components/grid/draft/DraftCellMenu.vue'
@@ -646,6 +647,46 @@ const fieldsMenuPrepend: MenuItem[] = [
   },
 ]
 
+let lastOrderRestore: { action: object; rowId: number; from: number } | null = null
+
+function revertFieldOrder(rowId: number): void {
+  const rows = edit.draft.value
+  const from = rows.findIndex((row) => row.id === rowId)
+  if (editLocked.value || !movedRows.value.has(from)) return
+  const order = new Map(edit.original.value.map((column, index) => [column.name, index]))
+  const origin = rows[from].origin
+  if (origin === null) return
+  const rank = order.get(origin)
+  if (rank === undefined) return
+
+  // Restore relative to the unchanged columns used by the plan. Other
+  // pending moves, additions and deletions must keep their mutual order.
+  let target = from
+  rows.forEach((row, index) => {
+    if (row.deleted || row.origin === null || movedRows.value.has(index)) return
+    const other = order.get(row.origin)
+    if (other === undefined) return
+    if (other < rank && index > from) target = index
+    if (other > rank && index < from) target = Math.min(target, index)
+  })
+  if (target === from) return
+  withSlotSlide(() => edit.moveRowTo(rowId, target))
+  const action = edit.fieldsLedger.actions.value.at(-1)
+  if (action) lastOrderRestore = { action, rowId, from }
+  // The closing menu first returns focus to its trigger.
+  requestAnimationFrame(() => fieldsGridEl.value?.focusViewport())
+}
+
+function undoOrderRestore(event: KeyboardEvent): void {
+  const restore = lastOrderRestore
+  if (!restore || editLocked.value || event.defaultPrevented || event.isComposing ||
+    event.target !== fieldsGridEl.value?.viewport || edit.fieldsLedger.gesture.value ||
+    edit.fieldsLedger.actions.value.at(-1) !== restore.action) return
+  event.preventDefault()
+  lastOrderRestore = null
+  withSlotSlide(() => edit.moveRowTo(restore.rowId, restore.from))
+}
+
 const fieldsMenuAppend: MenuItem[] = [
   {
     verb: 'structure.menu.moveUp',
@@ -662,6 +703,13 @@ const fieldsMenuAppend: MenuItem[] = [
     label: () => t('structure.menu.moveDown'),
     disabled: (scope) => !(scope.rowIndex < edit.draft.value.length - 1 && !scope.rowDeleted),
     run: (scope) => withSlotSlide(() => edit.moveRow(scope.rowId, 1)),
+  },
+  {
+    verb: 'structure.menu.revertFieldOrder',
+    icon: Undo2,
+    visible: (scope) => !editLocked.value && movedRows.value.has(scope.rowIndex),
+    label: () => t('structure.menu.revertFieldOrder'),
+    run: (scope) => revertFieldOrder(scope.rowId),
   },
 ]
 
@@ -1777,7 +1825,7 @@ const planErrorTab = computed(() =>
              muted bar, the selected field's name in its place); the
              row verbs live in the verb bar below, the row drag handle
              in the grid's gutter. -->
-        <div v-else-if="activeTab === 'fields'" class="flex min-h-0 flex-1">
+        <div v-else-if="activeTab === 'fields'" class="flex min-h-0 flex-1" @keydown.ctrl.z.exact="undoOrderRestore">
           <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <span
               ref="notNullLabel"

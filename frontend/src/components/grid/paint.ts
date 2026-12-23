@@ -16,8 +16,7 @@ import type { RowTone } from './contract'
  *  fill on it) collapse into one recipe: several background-color
  *  utilities on one element resolve by stylesheet order, not by
  *  intent. A row tone drops the zebra stripe at the same rank it
- *  holds on the row (deleted, focused, hovered — and moved, which
- *  paints no frozen tint of its own and falls through like no tone). */
+ *  holds on the row (deleted, moved, focused, hovered). */
 export function frozenBgRecipe(
   tone: RowTone | null,
   zebra: boolean,
@@ -34,6 +33,7 @@ export function frozenBgRecipe(
           : zebra
             ? 'color-mix(in oklab, var(--muted) 30%, var(--card))'
             : 'var(--card)'
+  if (tone === 'row-moved') base = 'color-mix(in oklab, var(--warning) 15%, var(--card))'
   if (fillPending) base = `color-mix(in oklab, var(--primary) 7%, ${base})`
   if (changed) base = `color-mix(in oklab, var(--warning) 8%, ${base})`
   return base

@@ -1646,7 +1646,7 @@ onBeforeUnmount(() => {
  *  only, so the first row keeps the card's own). */
 const ROW_TONE_CLASS: Record<RowTone, string> = {
   'row-deleted': 'bg-error/12',
-  'row-moved': 'bg-muted/50',
+  'row-moved': 'bg-warning/15',
   'row-focused': 'bg-primary/10',
   'row-hovered': 'bg-muted/40',
 }
@@ -2367,9 +2367,12 @@ defineExpose({
               type="button"
               tabindex="-1"
               :data-index="virtualRow.index"
-              class="absolute left-0 flex w-full cursor-grab select-none items-center justify-center border-b border-(--grid-line) text-muted-foreground/60 hover:bg-foreground/5 hover:text-foreground active:bg-foreground/15 active:text-foreground"
+              class="absolute left-0 flex w-full cursor-grab select-none items-center justify-center border-b border-(--grid-line) hover:bg-foreground/5 hover:text-foreground active:bg-foreground/15 active:text-foreground"
               :class="[
                 rowTint(virtualRow.index),
+                bodyDecorations.rowTone(virtualRow.index) === 'row-moved'
+                  ? 'text-warning-text'
+                  : 'text-muted-foreground/60',
                 deletedRows?.has(virtualRow.index) ? 'pointer-events-none opacity-30' : '',
               ]"
               :style="{

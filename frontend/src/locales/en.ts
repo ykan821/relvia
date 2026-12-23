@@ -214,6 +214,7 @@ export default {
       removeFields: 'Delete Fields ({count})',
       restoreFields: 'Restore Fields ({count})',
       moveUp: 'Move Up',
+      revertFieldOrder: 'Revert Field Order',
       moveDown: 'Move Down',
       addIndex: 'Add Index',
       insertIndex: 'Insert Index Above',
