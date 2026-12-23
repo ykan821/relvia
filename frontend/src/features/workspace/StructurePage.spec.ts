@@ -325,21 +325,12 @@ function staged(wrapper: VueWrapper): boolean {
 }
 
 async function settlePlan(): Promise<void> {
-  // The staged edit's plan round trip, awaited on its own landing: the
-  // captured plan count grows, or the debounce window closes with no
-  // session ever arming a request (a guard's staging reached nothing).
-  // A condition, not a sleep — the fixed-beat waits dominated this
-  // file's wall time.
-  const before = captured.plans.length
-  const start = Date.now()
-  for (;;) {
-    await new Promise((resolve) => setTimeout(resolve, 25))
-    await flushPromises()
-    if (captured.plans.length > before) return
-    const elapsed = Date.now() - start
-    if (elapsed > PLAN_DEBOUNCE_MS + 100 && !anyPlanning()) return
-    if (elapsed > 2000) return
-  }
+  // Flush Vue watchers before advancing the debounce. Keep the RPC
+  // and the component update on their normal asynchronous paths.
+  await flushPromises()
+  await vi.advanceTimersByTimeAsync(PLAN_DEBOUNCE_MS + 100)
+  await flushPromises()
+  await vi.waitFor(() => expect(anyPlanning()).toBe(false))
 }
 
 /** Whether any mounted page session still runs its plan request. */
@@ -399,6 +390,7 @@ async function lastIndexRow(): Promise<Record<string, unknown> | undefined> {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   stubSelection.value = null
   captured.plans.length = 0
   captured.applies.length = 0
@@ -409,6 +401,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
+  vi.useRealTimers()
   invalidateColumns(tab.connectionId, tab.schema, tab.table)
   // Drain the strays before the server closes under them — an
   // in-flight fetch at close reads as an unhandled rejection. The
@@ -681,6 +674,7 @@ describe('the fields grid write verbs', () => {
       http.post('*/rpc', async ({ request }) => {
         const body = await rpcBody(request)
         if (body.method === 'structure.apply') {
+          captured.applies.push(body.params)
           await new Promise((resolve) => setTimeout(resolve, 300))
           return ok(emptyApply)
         }
@@ -704,7 +698,8 @@ describe('the fields grid write verbs', () => {
     machineOf(wrapper).clickCell(mouse(), 1, columnIndex(wrapper, 'Key'))
     await settlePlan()
     const commit = verbButton(wrapper, '提交')!.trigger('click')
-    await new Promise((resolve) => setTimeout(resolve, 60))
+    await flushPromises()
+    expect(captured.applies).toHaveLength(1)
     expect(verbButton(wrapper, '停止')).toBeDefined()
     expect(verbButton(wrapper, '添加列')!.attributes('disabled')).toBeDefined()
     // The tab strip's pin rides attribute fallthrough through the
@@ -715,6 +710,7 @@ describe('the fields grid write verbs', () => {
     await verbButton(wrapper, '停止')!.trigger('click')
     await flushPromises()
     expect(captured.cancels.length).toBeGreaterThan(0)
+    await vi.advanceTimersByTimeAsync(300)
     await commit
     await flushPromises()
   })
@@ -724,6 +720,7 @@ describe('the fields grid write verbs', () => {
       http.post('*/rpc', async ({ request }) => {
         const body = await rpcBody(request)
         if (body.method === 'structure.apply') {
+          captured.applies.push(body.params)
           await new Promise((resolve) => setTimeout(resolve, 300))
           return ok(emptyApply)
         }
@@ -747,10 +744,12 @@ describe('the fields grid write verbs', () => {
     machineOf(wrapper).clickCell(mouse(), 1, columnIndex(wrapper, 'Key'))
     await settlePlan()
     const commit = verbButton(wrapper, '提交')!.trigger('click')
-    await new Promise((resolve) => setTimeout(resolve, 60))
+    await flushPromises()
+    expect(captured.applies).toHaveLength(1)
     wrapper.unmount()
     await flushPromises()
     expect(captured.cancels.length).toBeGreaterThan(0)
+    await vi.advanceTimersByTimeAsync(300)
     await commit.catch(() => {})
     await flushPromises()
   })
