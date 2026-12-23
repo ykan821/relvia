@@ -40,6 +40,7 @@ import {
   Trash2,
   Unplug,
 } from 'lucide-vue-next'
+import UiDetailsPopover from '@/components/ui/UiDetailsPopover.vue'
 import UiColumnDetails from '@/components/ui/UiColumnDetails.vue'
 import UiDriverIcon from '@/components/ui/UiDriverIcon.vue'
 import UiColumnTypeIcon from '@/components/ui/UiColumnTypeIcon.vue'
@@ -257,7 +258,7 @@ type SectionState = {
   loading: boolean
   error: string
   denied: boolean
-  names?: Record<Exclude<Section, 'fields'>, string[]>
+  memberDetails?: Record<Exclude<Section, 'fields'>, { name: string; detail: () => string }[]>
 }
 const sectionsByTable = ref(new Map<string, SectionState>())
 
@@ -278,7 +279,7 @@ watch(() => workspace.structureApplied, (change) => {
 })
 
 function sectionDisabled(state: SectionState | undefined, key: Section): boolean {
-  return key !== 'fields' && !state?.names?.[key].length
+  return key !== 'fields' && !state?.memberDetails?.[key].length
 }
 
 function chooseSection(row: Extract<TreeRow, { level: 'sections' }>, key: Section): void {
@@ -294,18 +295,47 @@ async function loadSections(connectionId: string, schema: string, table: string)
     sectionsByTable.value.set(key, { connectionId, schema, active: 'fields', loading: false, error: '', denied: false })
   }
   const state = sectionsByTable.value.get(key)!
-  if (state.loading || state.names || state.denied) return
+  if (state.loading || state.memberDetails || state.denied) return
   state.loading = true
   const epoch = currentConnectionEpoch(connectionId)
   try {
     const info = await fetchTableInfo(connectionId, schema, table)
     if (currentConnectionEpoch(connectionId) !== epoch || sectionsByTable.value.get(key) !== state) return
     state.error = ''
-    state.names = {
-      indexes: (info.indexes ?? []).map((entry) => entry.name),
-      foreignKeys: (info.foreign_key_constraints ?? []).map((entry) => entry.name),
-      triggers: (info.triggers ?? []).map((entry) => entry.name),
-      checks: (info.check_constraints ?? []).map((entry) => entry.name),
+    state.memberDetails = {
+      indexes: (info.indexes ?? []).map((index) => ({
+        name: index.name,
+        detail: () => {
+          const columns = index.parts?.length
+            ? index.parts.map((part) => {
+                const field = part.expression || part.column
+                return [field, part.prefix ? `(${part.prefix})` : '', part.desc ? ' DESC' : ''].join('')
+              })
+            : index.columns
+          const kind = [index.unique && 'UNIQUE', index.kind, index.invisible && 'INVISIBLE'].filter(Boolean).join(' ')
+          return [kind, columns.join(', '), index.comment].filter(Boolean).join('\n')
+        },
+      })),
+      foreignKeys: (info.foreign_key_constraints ?? []).map((fk) => ({
+        name: fk.name,
+        detail: () => {
+          // The column-level references load independently and carry the target schema.
+          const references = foreignKeysByTable.value[tableKey(connectionId, schema, table)]
+          const target = references?.find((ref) => ref.name === fk.name && ref.ref_table === fk.ref_table)
+          const qualified = [target?.ref_schema, fk.ref_table].filter(Boolean).join('.')
+          return [
+            `(${fk.columns.join(', ')}) → ${qualified} (${fk.ref_columns.join(', ')})`,
+            fk.on_update && `ON UPDATE ${fk.on_update}`,
+            fk.on_delete && `ON DELETE ${fk.on_delete}`,
+          ].filter(Boolean).join('\n')
+        },
+      })),
+      triggers: (info.triggers ?? []).map(({ name, timing, event, body }) => ({
+        name, detail: () => `${timing} ${event}\n${body}`,
+      })),
+      checks: (info.check_constraints ?? []).map(({ name, expression, enforced }) => ({
+        name, detail: () => `CHECK (${expression}) ${enforced ? 'ENFORCED' : 'NOT ENFORCED'}`,
+      })),
     }
   } catch (error) {
     if (currentConnectionEpoch(connectionId) !== epoch || sectionsByTable.value.get(key) !== state) return
@@ -793,7 +823,7 @@ watch(emptyCategory, (empty) => {
 type TreeRow =
   | { level: 'sections'; key: string; connectionId: string; schema: string; table: string; depth: number; state?: SectionState }
   | { level: 'status'; key: string; connectionId: string; schema: string; table: string; depth: number; state: SectionState }
-  | { level: 'member'; key: string; connectionId: string; schema: string; table: string; depth: number; name: string; icon: typeof ListOrdered }
+  | { level: 'member'; key: string; connectionId: string; schema: string; table: string; depth: number; name: string; detail: () => string; icon: typeof ListOrdered }
   | { level: 'connection'; key: string; connectionId: string; depth: number; meta: ConnConfig }
   | { level: 'schema'; key: string; connectionId: string; schema: string; depth: number }
   | { level: 'table'; key: string; connectionId: string; schema: string; table: string; depth: number; meta: TableName }
@@ -847,8 +877,8 @@ const visibleRows = computed<TreeRow[]>(() => {
           if (state?.error) rows.push({ ...path, level: 'status', key, state })
           if (state && state.active !== 'fields') {
             const icon = sections.find((section) => section.key === state.active)!.icon
-            for (const name of state.names?.[state.active] ?? []) {
-              rows.push({ ...path, level: 'member', key: JSON.stringify([key, state.active, name]), name, icon })
+            for (const { name, detail } of state.memberDetails?.[state.active] ?? []) {
+              rows.push({ ...path, level: 'member', key: JSON.stringify([key, state.active, name]), name, detail, icon })
             }
             continue
           }
@@ -1379,15 +1409,15 @@ function foreignKeyOf(key: string, column: string): FK | undefined {
 }
 
 // The tree owns focus and virtualizes rows. Anchor one panel to a mounted
-// column and read its metadata from the same cache as the tree.
+// row and read its metadata from the same cache as the tree.
 const detailsId = useId()
 const columnDetails = shallowRef<{
-  row: Extract<TreeRow, { level: 'column' }>
+  row: Extract<TreeRow, { level: 'column' | 'member' }>
   anchor: HTMLElement
 } | null>(null)
 const columnReferences = computed(() => {
   const row = columnDetails.value?.row
-  if (!row) return []
+  if (row?.level !== 'column') return []
   const key = tableKey(row.connectionId, row.schema, row.table)
   return (foreignKeysByTable.value[key] ?? []).filter((fk) => fk.column === row.meta.name)
 })
@@ -1404,7 +1434,7 @@ function hideColumnDetails(): void {
 
 function showColumnDetails(row: TreeRow | null | undefined): void {
   hideColumnDetails()
-  if (row?.level !== 'column') return
+  if (row?.level !== 'column' && row?.level !== 'member') return
   detailsTimer = window.setTimeout(() => {
     const anchor = document.getElementById(dataRowKey(row.level, row.key))
     if (anchor && treeScroll.value?.contains(anchor) && anchor.getClientRects().length) {
@@ -2531,6 +2561,7 @@ function openExportFromMenu(): void {
             </div>
             <div
               v-else-if="row.level === 'member'"
+              :aria-describedby="columnDetails?.row.key === row.key ? detailsId : undefined"
               role="treeitem"
               :id="dataRowKey(row.level, row.key)"
               :aria-level="row.depth + 1"
@@ -2540,7 +2571,7 @@ function openExportFromMenu(): void {
               @click="selectNode(row)"
             >
               <component :is="row.icon" class="size-4 shrink-0 text-muted-foreground" />
-              <span class="truncate" :title="row.name">{{ row.name }}</span>
+              <span class="truncate">{{ row.name }}</span>
             </div>
             <!-- Column type and key membership are independent. -->
             <div
@@ -2576,7 +2607,7 @@ function openExportFromMenu(): void {
       </div>
     </div>
     <UiColumnDetails
-      v-if="columnDetails"
+      v-if="columnDetails?.row.level === 'column'"
       :details-id="detailsId"
       :anchor="columnDetails.anchor"
       :column="columnDetails.row.meta"
@@ -2584,6 +2615,16 @@ function openExportFromMenu(): void {
       @enter="cancelDetailsTimer"
       @close="hideColumnDetails"
     />
+    <UiDetailsPopover
+      v-else-if="columnDetails"
+      :details-id="detailsId"
+      :anchor="columnDetails.anchor"
+      @enter="cancelDetailsTimer"
+      @close="hideColumnDetails"
+    >
+      <strong class="font-semibold">{{ columnDetails.row.name }}</strong>
+      <pre class="whitespace-pre-wrap font-mono text-muted-foreground">{{ columnDetails.row.detail() }}</pre>
+    </UiDetailsPopover>
     <!-- the tree's context menus: the row handlers record the target
          and the pointer, the content branches on it, and the shell
          anchors the card down-right from the point -->
