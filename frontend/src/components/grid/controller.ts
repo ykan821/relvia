@@ -201,7 +201,8 @@ export function useGridInstance(options: {
         if (name != null && fkNames.has(name)) marks.push('foreign-key')
         return marks
       },
-      rowTone: (row) => resolveRowTone(row, { deleted, moved, focusedRow, hoveredRow: hovered }),
+      rowTone: (row) =>
+        resolveRowTone(row, { deleted, moved, focusedRow, selectedCells: cells, hoveredRow: hovered }),
     }
   })
 

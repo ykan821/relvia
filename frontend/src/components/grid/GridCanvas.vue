@@ -83,11 +83,6 @@ const props = defineProps<{
    *  nothing (the session gates in the paint watches below); the flag
    *  is those gates' witness. */
   editing: boolean
-  bitmapDraft: boolean
-  /** The entry button's reservation for the focused cell's ink while
-   *  the bitmap paints its pristine draft — the same pr-6 the input
-   *  carries in native rendering. */
-  focusRightPad: number
   /** The machine's row tones and column marks — the one projection
    *  every consumer reads. Its identity changes whenever a paint input
    *  (hover, focus, selection, the ghost column's name) moves. */
@@ -166,7 +161,6 @@ onMounted(() => {
 // --- palette ------------------------------------------------------------
 
 interface Palette {
-  editorBackground: string
   backdrop: string
   foreground: string
   nullForeground: string
@@ -268,7 +262,6 @@ function palette(): Palette {
     // The grid root paints bg-card; the backdrop must match it, not
     // the app shell's --background.
     backdrop: read('backdrop'),
-    editorBackground: resolveColor('var(--background)'),
     foreground: read('foreground', 'color'),
     nullForeground: read('nullForeground', 'color'),
     fkForeground: resolveForegroundColor('var(--primary)'),
@@ -324,8 +317,6 @@ const paintInputs = computed(() => [
   props.virtualRows,
   props.focusedCell,
   props.editing,
-  props.bitmapDraft,
-  props.focusRightPad,
   props.decorations,
   props.ghost,
   props.contentWidth,
@@ -345,7 +336,7 @@ watch(paintInputs, schedule)
 let paintedPending = false
 
 /** Staged-data flips during a plain single-cell edit paint nothing:
- *  the first draft change hands the cell to the opaque input.
+ *  the native input draws the draft throughout the edit session.
  *  The commit's flip lands after `editing` has cleared,
  *  so it repaints; a host replacing data mid-session bumps dataEpoch,
  *  which aborts the session before its rows arrive. */
@@ -649,11 +640,11 @@ function draw(): void {
       if (
         props.focusedCell?.column === plan.view.index &&
         props.focusedCell.row === row.index &&
-        (!props.editing || props.bitmapDraft) &&
+        !props.editing &&
         !plan.checkbox &&
         !props.isIconCell(row.index, plan.view.index)
       ) {
-        ctx.fillStyle = props.editing ? pal.editorBackground : pal.focusTint
+        ctx.fillStyle = pal.focusTint
         ctx.fillRect(plan.left, y, plan.vw, rowHeight - 1)
       }
     }
@@ -685,7 +676,7 @@ function draw(): void {
   // Layer 6 — text, one column at a time: the column-kind probes, the
   // identity marks, the fonts and the alignment resolve once per
   // column, and the straddling column's clip covers its rows in one
-  // save/restore. The input owns edited or scrolling drafts.
+  // save/restore. The input draws the active draft.
   // Checkbox columns ride the DOM overlay layer whole;
   // icon cells stay a per-cell probe (their presence follows the
   // value).
@@ -717,7 +708,7 @@ function draw(): void {
       const y = row.start - scrollTop
       if (y + rowHeight <= 0 || y >= height) continue
       const index = row.index
-      if (index === focusRow && props.editing && !props.bitmapDraft) continue
+      if (index === focusRow && props.editing) continue
       if (props.isIconCell(index, view.index)) continue
       const value = props.previewText(index, view.index, props.rows[index]?.[view.index] ?? null)
       const text = displayedText(
@@ -738,14 +729,7 @@ function draw(): void {
         font = want
       }
       const variant = mutedItalic ? (plan.pk ? 'ib' : 'i') : plan.pk ? 'b' : ''
-      // The focused cell's entry button rides above the bitmap while
-      // the session paints its pristine draft — fit short of it. The
-      // reservation replaces the right padding rather than stacking
-      // beside it: the bound mirrors the editor input's content box.
-      const entryPad = index === focusRow && props.editing ? props.focusRightPad : 0
-      const fitWidth =
-        entryPad > 0 ? view.width - CELL_PADDING - entryPad : view.width - CELL_PADDING * 2
-      const shown = fitText(ctx, variant, text, fitWidth)
+      const shown = fitText(ctx, variant, text, view.width - CELL_PADDING * 2)
       const isFindHit = findNeedle !== '' && text.toLowerCase().includes(findNeedle)
       const isCurrentHit =
         isFindHit &&

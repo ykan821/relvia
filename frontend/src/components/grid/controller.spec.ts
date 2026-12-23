@@ -130,6 +130,9 @@ describe('the controller decoration producers', () => {
     instance.handlers.endDrag()
     engineFacts.ghost = 'name'
     const body = instance.decorations.body()
+    expect(body.rowTone(0)).toBe('row-focused')
+    expect(body.rowTone(1)).toBe('row-focused')
+    expect(body.rowTone(2)).toBeNull()
     expect(body.isMarked(1, 1, 'selected')).toBe(true)
     expect(body.isMarked(0, 0, 'selected')).toBe(false)
     expect(body.isMarked(2, 1, 'ghost-column')).toBe(true)

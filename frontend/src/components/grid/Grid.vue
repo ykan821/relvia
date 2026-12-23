@@ -1838,41 +1838,6 @@ const editorCell = computed(() => {
   }
 })
 
-// A plain click opens an edit session immediately. Keep its original
-// ink on the bitmap until the draft needs native rendering (IME or
-// edits): the pristine draft equals the display, so the bitmap's
-// glyphs stand in for the input's — one rasterizer for every state.
-// The input's own box never gates this: a column sized to its content
-// overflows the input (the entry button's pr-6 steals from it) while
-// the bitmap still paints the string, ellipsized short of the button.
-const bitmapDraft = ref(false)
-watch(
-  [editorCell, editing, editDiverged, composing, editDraft, dateKind, comboOptions, textAction],
-  () => {
-    const cell = editorCell.value
-    bitmapDraft.value = !!(
-      editorInput.value &&
-      cell &&
-      editing.value &&
-      !composing.value &&
-      !editDiverged.value &&
-      editDraft.value === focusDisplay(cell.value) &&
-      !(isMagnitudeType(cell.column.type) && (dateKind.value || comboOptions.value !== null || textAction.value))
-    )
-  },
-  { flush: 'post' },
-)
-
-/** The entry button's reservation for the focused cell's bitmap ink —
- *  the canvas fits the pristine draft short of the button the way the
- *  input's pr-6 keeps its native glyphs clear of it. */
-const focusRightPad = computed(
-  () =>
-    (dateKind.value && dateKind.value !== 'time') || comboOptions.value !== null || textAction.value
-      ? 24
-      : 0,
-)
-
 watch(editorCell, () => {
   if (overlayOpen.value) scheduleOverlay()
 })
@@ -2297,7 +2262,10 @@ defineExpose({
             ...(headerDragged === view.column.name
               ? { transform: `translateX(${headerGhostDx}px)` }
               : {}),
-            ...(view.pinned ? { background: FROZEN_HEADER_BG } : {}),
+            backgroundColor:
+              focusedCell?.column === view.index && headerDragged !== view.column.name
+                ? 'color-mix(in oklab, var(--primary) 10%, var(--head))'
+                : view.pinned ? FROZEN_HEADER_BG : undefined,
           }"
           :data-col="view.index"
           @mousedown="pressHeader($event, view.slot)"
@@ -2419,8 +2387,13 @@ defineExpose({
               type="button"
               tabindex="-1"
               :data-index="virtualRow.index"
-              class="absolute left-0 w-full cursor-default select-none border-b border-(--grid-line) pr-1.5 text-right text-muted-foreground/60"
-              :class="[rowTint(virtualRow.index)]"
+              class="absolute left-0 w-full cursor-default select-none border-b border-(--grid-line) pr-1.5 text-right"
+              :class="[
+                rowTint(virtualRow.index),
+                focusedCell?.row === virtualRow.index
+                  ? 'font-semibold text-foreground'
+                  : 'text-muted-foreground/60',
+              ]"
               :style="{
                 top: virtualRow.start + 'px',
                 height: densityRowHeight + 'px',
@@ -2432,6 +2405,11 @@ defineExpose({
               <!-- numbers only when asked for: the gutter's real job is
                    the whole-row handle; the count is an option. New rows
                    carry the * identity mark with or without the counts. -->
+              <span
+                v-if="focusedCell?.row === virtualRow.index"
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-y-0 left-0 w-0.5 bg-current"
+              />
               <span v-if="isNewRow(virtualRow.index)">*</span>
               <span v-else-if="showRowNumbers">{{ virtualRow.index + 1 }}</span>
             </button>
@@ -2491,8 +2469,6 @@ defineExpose({
           :content-width="totalWidth"
           :focused-cell="focusedCell"
           :editing="editing"
-          :bitmap-draft="bitmapDraft"
-          :focus-right-pad="focusRightPad"
           :decorations="bodyDecorations"
           :preview-text="previewText"
           :fill-draft="editDraft"
@@ -2599,12 +2575,9 @@ defineExpose({
                 // The wrapper's left border already consumes one pixel.
                 editorCell.left > 0 ? 'pl-[7px]' : 'pl-2',
                 // Keep the idle input interactive for caret placement.
-                // A pristine draft keeps the bitmap ink under the native caret.
+                // The native input shows the untruncated draft from the first edit frame.
                 editing
-                  ? (bitmapDraft
-                      ? 'bg-transparent text-transparent caret-foreground selection:bg-primary selection:text-primary-foreground '
-                      : 'bg-background text-foreground ') +
-                    'ring-1 ring-inset ' +
+                  ? 'bg-background text-foreground ring-1 ring-inset ' +
                     (editResolution === 'invalid'
                       ? 'ring-error'
                       : editDiverged

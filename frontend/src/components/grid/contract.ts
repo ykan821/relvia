@@ -94,7 +94,7 @@ export interface CellMenuPayload {
 }
 
 /** The row stripe's tone priority, resolved to one tone: deleted > moved >
- *  focused > hovered. The single semantic point the decoration
+ *  focused or selected > hovered. The single semantic point the decoration
  *  producer delegates to. */
 export function resolveRowTone(
   row: number,
@@ -102,12 +102,13 @@ export function resolveRowTone(
     deleted?: Set<number>
     moved?: Set<number>
     focusedRow: number
+    selectedCells: CellSet
     hoveredRow: number
   },
 ): RowTone | null {
   if (facts.deleted?.has(row)) return 'row-deleted'
   if (facts.moved?.has(row)) return 'row-moved'
-  if (facts.focusedRow === row) return 'row-focused'
+  if (facts.focusedRow === row || facts.selectedCells.has(row)) return 'row-focused'
   if (facts.hoveredRow === row) return 'row-hovered'
   return null
 }
