@@ -539,7 +539,8 @@ function onSearchKeydown(event: KeyboardEvent): void {
   }
   if (event.key === 'Enter') {
     event.preventDefault()
-    if (namePattern.value && walkIndex.value === 0) moveCursor(1)
+    if (queryActive.value && walkRows.value.length === 0) return
+    if (queryActive.value && walkIndex.value === 0) moveCursor(1)
     activateCursorRow()
   }
 }
@@ -979,6 +980,14 @@ function rowStyle(row: TreeRow, index: number): Record<string, string> {
     right: '0',
     height: `${rowHeightPx.value}px`,
     paddingLeft: `calc(${row.depth} * var(--tree-indent) + 0.375rem)`,
+    ...(row.depth > 0 && row.level !== 'column'
+      ? {
+          backgroundImage: 'linear-gradient(var(--border), var(--border))',
+          backgroundSize: '1px 100%',
+          backgroundPosition: `calc(${row.depth - 1} * var(--tree-indent) + 0.875rem) 0`,
+          backgroundRepeat: 'no-repeat',
+        }
+      : {}),
   }
 }
 
@@ -1008,53 +1017,15 @@ onMounted(() => {
 
 onBeforeUnmount(() => heightObserver?.disconnect())
 
-/** The track ↑/↓ walk. During an active query it is the hit list,
- *  derived from the same filter model the render reads — the track and
- *  the tree cannot disagree. Without a query every rendered row
- *  walks. */
+// Search keeps parent rows visible for context. Only matching names
+// count as results and participate in keyboard navigation.
 const walkRows = computed<TreeRow[]>(() => {
-  const filtered = filterModel.value
-  if (!filtered) return visibleRows.value
-  const rows: TreeRow[] = []
-  for (const [connectionId, entries] of filtered) {
-    for (const entry of entries) {
-      rows.push({
-        level: 'schema',
-        key: schemaKey(connectionId, entry.schema.name),
-        connectionId,
-        schema: entry.schema.name,
-        depth: 1,
-      })
-      // Views first — the render pins their header above the tables,
-      // and the walk must match what the eye sees. The header itself
-      // is not a hit and stays off the track.
-      for (const table of entry.tables) {
-        if (table.kind !== 'view') continue
-        rows.push({
-          level: 'table',
-          key: tableKey(connectionId, entry.schema.name, table.name),
-          connectionId,
-          schema: entry.schema.name,
-          table: table.name,
-          depth: 3,
-          meta: table,
-        })
-      }
-      for (const table of entry.tables) {
-        if (table.kind === 'view') continue
-        rows.push({
-          level: 'table',
-          key: tableKey(connectionId, entry.schema.name, table.name),
-          connectionId,
-          schema: entry.schema.name,
-          table: table.name,
-          depth: 2,
-          meta: table,
-        })
-      }
-    }
-  }
-  return rows
+  const pattern = namePattern.value
+  if (!pattern) return visibleRows.value
+  return visibleRows.value.filter((row) => {
+    if (!connectionHasHits(row.connectionId)) return false
+    return row.level === 'table' || (row.level === 'schema' && pattern.test(row.schema))
+  })
 })
 
 /** 1-based position of the selection on the walk track, 0 when nothing
@@ -2171,7 +2142,7 @@ function openExportFromMenu(): void {
     <SchemaTreeToolbar
       ref="toolbar"
       v-model:query="query"
-      :counter="query ? `${walkIndex}/${walkRows.length}` : undefined"
+      :counter="queryActive ? `${walkIndex}/${walkRows.length}` : undefined"
       :create-title="t('connections.new')"
       :sidebar-open="workspace.sidebarOpen"
       @search-keydown="onSearchKeydown"
@@ -2193,7 +2164,7 @@ function openExportFromMenu(): void {
     <!-- the filtered render came up empty: say so instead of a
          silent blank tree (but not over the no-connections hint) -->
     <p
-      v-if="query && walkRows.length === 0 && connections.length > 0"
+      v-if="queryActive && walkRows.length === 0 && connections.length > 0"
       aria-live="polite"
       class="shrink-0 px-2 py-1 text-3xs text-muted-foreground"
     >
@@ -2409,7 +2380,8 @@ function openExportFromMenu(): void {
               class="absolute flex items-center gap-1 rounded px-1.5 text-left group cursor-pointer"
               :class="tableRowClass(row.key)"
               :aria-expanded="!queryActive && expandedTables.has(row.key)"
-              :aria-selected="row.key === activeTableKey || isSelectedNode('table', row.key)"
+              :aria-current="row.key === activeTableKey ? 'page' : undefined"
+              :aria-selected="isSelectedNode('table', row.key)"
               :draggable="isRelationsScope()"
               @click="selectNode(row)"
               @dblclick="openTableFromTree(row.connectionId, row.schema, row.table)"
@@ -2702,7 +2674,7 @@ function openExportFromMenu(): void {
 <style scoped>
 [role='tree'] {
   --tree-indent: 0.75rem;
-  --tree-surface: color-mix(in srgb, var(--card) 55%, var(--background));
+  --tree-surface: color-mix(in srgb, var(--card) 70%, var(--background));
   background: var(--tree-surface);
 }
 

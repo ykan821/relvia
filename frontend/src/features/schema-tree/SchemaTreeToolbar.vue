@@ -39,7 +39,7 @@ defineExpose({ focusSearchInput })
 </script>
 
 <template>
-  <div class="flex h-(--chrome-row) shrink-0 items-center gap-1 border-b border-border px-1">
+  <div class="flex h-(--chrome-row) shrink-0 items-center gap-1 border-b border-border px-1.5">
     <div
       class="@container flex h-(--chrome-control) min-w-0 flex-1 items-center gap-1 rounded border border-border bg-card px-1.5 transition-colors focus-within:border-ring"
     >
@@ -63,7 +63,7 @@ defineExpose({ focusSearchInput })
         <span
           v-if="counter"
           aria-live="polite"
-          class="max-w-1/2 truncate text-3xs tabular-nums text-muted-foreground"
+          class="max-w-1/3 truncate text-3xs tabular-nums text-muted-foreground"
           :title="counter"
         >
           {{ counter }}
