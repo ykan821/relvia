@@ -205,7 +205,7 @@ function onInputContext(event: MouseEvent): void {
         @pointerleave="onWalkLeave"
       >
         <label
-          class="relative flex h-(--chrome-control) min-w-0 flex-1 cursor-text items-center rounded border border-border bg-card px-1.5 focus-within:border-ring"
+          class="relative flex h-(--chrome-control) min-w-0 flex-1 cursor-text items-center rounded border border-border bg-card px-1.5 transition-colors focus-within:border-ring @max-[28rem]:px-1"
         >
           <Filter class="mr-1.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span class="relative flex h-full min-w-0 flex-1 overflow-hidden">
