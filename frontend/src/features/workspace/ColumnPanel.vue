@@ -313,7 +313,7 @@ const editMenu = ref<{ x: number; y: number } | null>(null)
           size="xs"
           data-row-action
           class="shrink-0"
-          :class="sortStateOf(column.name) ? 'text-primary' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
+          :class="sortStateOf(column.name) ? '[&>svg]:text-primary' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
           :icon="sortStateOf(column.name) === 'asc' ? ArrowUp : sortStateOf(column.name) === 'desc' ? ArrowDown : ArrowUpDown"
           :title="sortStateOf(column.name) === 'asc'
             ? t('headerMenu.sortDesc')
