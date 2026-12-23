@@ -1290,7 +1290,7 @@ onMounted(async () => {
          freely; only the Run/Stop button lifts above the busy overlay so
          the WHERE field stays covered while loading. -->
     <div
-      class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border bg-card px-2"
+      class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border bg-(--head) px-2 @max-[28rem]:gap-1 @max-[28rem]:px-1"
     >
       <FilterBar
         ref="filterBarEl"
