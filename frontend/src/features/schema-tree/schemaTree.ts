@@ -97,11 +97,11 @@ export function scrollForIndex(
   rowHeight: number,
   mode: ScrollMode,
   topInset = 0,
+  top = index * rowHeight,
 ): number {
   if (mode === 'center') {
-    return Math.max(0, index * rowHeight + rowHeight / 2 - viewportHeight / 2)
+    return Math.max(0, top + rowHeight / 2 - viewportHeight / 2)
   }
-  const top = index * rowHeight
   if (top < scrollTop + topInset) return Math.max(0, top - topInset)
   if (top + rowHeight > scrollTop + viewportHeight) return top + rowHeight - viewportHeight
   return scrollTop
@@ -189,16 +189,23 @@ function ancestorAtDepth(model: PinModel, rowIndex: number, targetDepth: number)
  *  depth at its own sticky slot (`viewTop + depth * rowHeight`) ensures a
  *  schema pins as soon as it reaches the connection's bottom edge rather
  *  than sliding behind the connection first. */
-export function pinnedLayout(model: PinModel, rowHeight: number, viewTop: number): PinLayout {
+export function pinnedLayout(
+  model: PinModel,
+  rowHeight: number,
+  viewTop: number,
+  offsets?: readonly number[],
+  rowAt?: (y: number) => number,
+): PinLayout {
   const rows: PinnedRow[] = []
   if (model.depths.length === 0 || rowHeight <= 0) return { rows, bandHeight: 0 }
   for (let depth = 0; depth <= 1; depth++) {
     const slotTop = viewTop + depth * rowHeight
-    const rowAtSlot = Math.floor(slotTop / rowHeight)
+    const rowAtSlot = rowAt ? rowAt(slotTop) : Math.floor(slotTop / rowHeight)
     const index = ancestorAtDepth(model, rowAtSlot, depth)
     if (index === -1) continue
-    const natural = index * rowHeight
-    const pushedTo = (model.nextShallow[index] - 1) * rowHeight
+    const natural = offsets?.[index] ?? index * rowHeight
+    const end = model.nextShallow[index]
+    const pushedTo = (offsets?.[end] ?? end * rowHeight) - rowHeight
     const top = Math.min(Math.max(natural, slotTop), pushedTo)
     rows.push({ index, top, stuck: top > natural })
   }

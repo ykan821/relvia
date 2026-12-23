@@ -92,7 +92,6 @@ import {
   shrinkCollapseTail,
   sortSchemas,
   TREE_OVERSCAN,
-  visibleRowRange,
   type ScrollMode,
   type SearchFilterEntry,
 } from './schemaTree'
@@ -856,20 +855,35 @@ const visibleRows = computed<TreeRow[]>(() => {
 })
 
 // --- virtual window ---
-// Rows are uniform and rem-based (the tree zooms with the UI scale),
-// so the geometry derives from the root font size the scale drives —
-// a px constant like the grid's ROW_HEIGHT would freeze the tree
-// against the zoom. The window math reads scrollTop relative to the
-// first row (the container's top inset excluded); the ref stores the
-// raw position and the conversions live at the call sites.
-
+// Section controls occupy a taller slot. All offsets scale with the UI.
+const SECTION_HEIGHT_REM = 2
 const ROW_HEIGHT_REM = 1.625
 const PAD_TOP_REM = 0.25 // py-1
 
 const rootFontSizePx = computed(() => (Number(uiScale.value) / 100) * SCALE_BASE_PX)
 const rowHeightPx = computed(() => ROW_HEIGHT_REM * rootFontSizePx.value)
 const padTopPx = computed(() => PAD_TOP_REM * rootFontSizePx.value)
-const contentHeightPx = computed(() => visibleRows.value.length * rowHeightPx.value)
+const offsets = computed(() => {
+  const tops = [0]
+  for (const row of visibleRows.value) {
+    const height = row.level === 'sections' ? SECTION_HEIGHT_REM : ROW_HEIGHT_REM
+    tops.push(tops[tops.length - 1] + height * rootFontSizePx.value)
+  }
+  return tops
+})
+const contentHeightPx = computed(() => offsets.value[visibleRows.value.length])
+
+function rowAt(y: number): number {
+  const tops = offsets.value
+  let lo = 0
+  let hi = tops.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (tops[mid] <= y) lo = mid + 1
+    else hi = mid
+  }
+  return lo - 1
+}
 // Temporary tail appended when collapsing a pinned branch near the
 // bottom so the row stays under the pointer instead of dropping to
 // the viewport floor; reclaimed as the user scrolls up or expands.
@@ -879,19 +893,14 @@ const totalSizePx = computed(() => contentHeightPx.value + collapseTailPx.value)
 const scrollTopPx = ref(0)
 const viewportHeightPx = ref(0)
 
-// A scale change remaps every row's height while scrollTop stays
-// absolute, so a deep scroll would land thousands of rows away from
-// the rows on screen. Keep the row at the viewport's top edge under
-// it: convert its index from the old geometry to the new and rewrite
-// the scroll position (the assignment clamps against the content).
-watch(rootFontSizePx, (_size, previous) => {
+// Preserve the position within the top row when all slots scale together.
+watch(rootFontSizePx, (size, previous) => {
   const el = treeScroll.value
   if (!el || !previous) return
   collapseTailPx.value = 0
-  const anchor = Math.round((el.scrollTop - PAD_TOP_REM * previous) / (ROW_HEIGHT_REM * previous))
-  el.scrollTop = Math.max(0, anchor * rowHeightPx.value + padTopPx.value)
+  el.scrollTop *= size / previous
   scrollTopPx.value = el.scrollTop
-})
+}, { flush: 'post' })
 
 watch([scrollTopPx, contentHeightPx, viewportHeightPx], () => {
   if (collapseTailPx.value <= 0) return
@@ -912,13 +921,10 @@ watch(queryActive, () => {
 })
 
 const windowRange = computed<{ start: number; end: number }>((prev) => {
-  const next = visibleRowRange(
-    scrollTopPx.value - padTopPx.value,
-    viewportHeightPx.value,
-    visibleRows.value.length,
-    rowHeightPx.value,
-    TREE_OVERSCAN,
-  )
+  const top = scrollTopPx.value - padTopPx.value
+  const end = Math.min(visibleRows.value.length, rowAt(top + viewportHeightPx.value) + 1 + TREE_OVERSCAN)
+  const start = Math.max(0, rowAt(top) - TREE_OVERSCAN)
+  const next = { start: Math.min(start, end), end }
   return prev && prev.start === next.start && prev.end === next.end ? prev : next
 })
 
@@ -933,7 +939,7 @@ const windowRange = computed<{ start: number; end: number }>((prev) => {
 const pinModel = computed(() => buildPinModel(visibleRows.value.map((row) => row.depth)))
 
 const pinLayout = computed(() =>
-  pinnedLayout(pinModel.value, rowHeightPx.value, scrollTopPx.value - padTopPx.value),
+  pinnedLayout(pinModel.value, rowHeightPx.value, scrollTopPx.value - padTopPx.value, offsets.value, rowAt),
 )
 
 interface PinEntry {
@@ -998,10 +1004,10 @@ function onTreeScroll(): void {
 function pinWrapperStyle(row: TreeRow, index: number): Record<string, string> {
   const end = pinModel.value.nextShallow[index] ?? index + 1
   return {
-    top: `${index * rowHeightPx.value}px`,
+    top: `${offsets.value[index]}px`,
     left: `calc(${row.depth} * var(--tree-indent))`,
     right: '0',
-    height: `${(end - index) * rowHeightPx.value}px`,
+    height: `${offsets.value[end] - offsets.value[index]}px`,
     zIndex: row.level === 'connection' ? '20' : '10',
   }
 }
@@ -1021,10 +1027,10 @@ function stickyRowStyle(row: TreeRow): Record<string, string> {
 function rowStyle(row: TreeRow, index: number): Record<string, string> {
   const child = row.depth === 3
   return {
-    top: `${index * rowHeightPx.value}px`,
+    top: `${offsets.value[index]}px`,
     left: child ? 'calc(2 * var(--tree-indent) + 1.5rem)' : 'calc(2 * var(--tree-indent))',
     right: '0',
-    height: `${rowHeightPx.value}px`,
+    height: `${offsets.value[index + 1] - offsets.value[index]}px`,
   }
 }
 
@@ -1143,6 +1149,7 @@ function revealRow(level: TreeLevel, key: string, mode: ScrollMode = 'nearest'):
       rowHeightPx.value,
       mode,
       topInset,
+      offsets.value[index],
     ) + padTopPx.value
   el.scrollTop = Math.max(0, next)
   // The assignment clamps against the content; read the real value back
@@ -1419,7 +1426,7 @@ function rowAtY(clientY: number): number {
       return entry.index
     }
   }
-  return y >= 0 ? Math.floor(y / rowHeightPx.value) : -1
+  return rowAt(y)
 }
 
 /** The hovered row changed: the dwell timer restarts from zero, so
@@ -1595,7 +1602,7 @@ function anchorCollapsedBranch(level: TreeLevel, key: string): void {
   scrollTopPx.value = el.scrollTop
   if (el.clientHeight > 0) viewportHeightPx.value = el.clientHeight
   const entry = pinLayout.value.rows.find((row) => row.index === index && row.stuck)
-  const lift = entry ? entry.top - index * rowHeightPx.value : 0
+  const lift = entry ? entry.top - offsets.value[index] : 0
   if (lift > 0) {
     el.scrollTop = Math.max(0, el.scrollTop - lift)
     scrollTopPx.value = el.scrollTop
@@ -1603,7 +1610,7 @@ function anchorCollapsedBranch(level: TreeLevel, key: string): void {
   const removed = Math.max(0, (pinModel.value.nextShallow[index] ?? index + 1) - (index + 1))
   if (removed === 0) return
   const nextNaturalHeight =
-    (visibleRows.value.length - removed) * rowHeightPx.value + 2 * padTopPx.value
+    contentHeightPx.value - (offsets.value[index + 1 + removed] - offsets.value[index + 1]) + 2 * padTopPx.value
   collapseTailPx.value = collapseTailHeight(
     scrollTopPx.value,
     nextNaturalHeight,
@@ -2169,7 +2176,7 @@ function openExportFromMenu(): void {
       >
         <component
           :is="item.icon"
-          class="size-3.5"
+          class="size-4"
           :class="item.kind === 'table' ? 'text-(--icon-table) [&>rect]:fill-current/15' : 'text-(--icon-view)'"
         />
       </button>
@@ -2231,7 +2238,7 @@ function openExportFromMenu(): void {
       <div role="none" class="py-1 pr-1">
         <!-- The spacer owns the scroll height; the window mounts the visible
              rows plus any scrolled-out pinned ancestors. Non-pinnable rows sit
-             at i × rowHeight; connection and schema rows render inside
+             at their computed offsets; connection and schema rows render inside
              subtree-spanning wrappers with position: sticky. -->
         <div role="none" class="relative" :style="{ height: totalSizePx + 'px' }">
           <template v-for="{ row, index, stuck } in mountedRows" :key="dataRowKey(row.level, row.key)">
@@ -2426,7 +2433,7 @@ function openExportFromMenu(): void {
               :aria-label="row.table"
               :id="dataRowKey(row.level, row.key)"
               :style="rowStyle(row, index)"
-              class="absolute flex items-center border-b border-l border-border/65 pl-1"
+              class="absolute flex items-center gap-px pl-1.5 before:absolute before:inset-x-0 before:inset-y-0.5 before:border-b before:border-l before:border-border before:pointer-events-none"
               @mousedown.stop
               @keydown.enter.stop
               @keydown.space.stop
@@ -2442,12 +2449,12 @@ function openExportFromMenu(): void {
                 :aria-label="t(`structure.tabs.${section.key}`)"
                 :aria-pressed="(row.state?.active ?? 'fields') === section.key"
                 :disabled="sectionDisabled(row.state, section.key)"
-                class="flex h-full min-w-0 max-w-6 flex-1 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-40 aria-pressed:bg-accent aria-pressed:text-primary"
+                class="flex h-6 min-w-0 max-w-6 flex-1 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-40 aria-pressed:bg-accent aria-pressed:text-primary"
                 @click="chooseSection(row, section.key)"
               >
                 <component
                   :is="section.icon"
-                  class="size-3.5"
+                  class="size-4"
                   :class="{
                     'text-info-text': section.key === 'foreignKeys',
                     'text-(--icon-db) fill-current': section.key === 'triggers',
