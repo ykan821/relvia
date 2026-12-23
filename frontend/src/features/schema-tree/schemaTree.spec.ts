@@ -113,6 +113,20 @@ describe('pinnedLayout', () => {
   const model = buildPinModel(depths)
   const RH = 10
 
+  it('scrolls both strips away and pins the table until the next table pushes it out', () => {
+    // Schema includes a category strip. The table has a section strip and two fields.
+    const tree = buildPinModel([0, 1, 2, 3, 3, 3, 2, 1])
+    const offsets = [0, 10, 35, 45, 60, 70, 80, 90, 100]
+    const rowAt = (y: number) => offsets.findIndex((top) => top > y) - 1
+    const layout = (top: number) => pinnedLayout(tree, RH, top, offsets, rowAt)
+    expect(layout(5).bandHeight).toBe(20)
+    expect(layout(25).bandHeight).toBe(30)
+    expect(layout(45).rows[2]).toEqual({ index: 2, top: 65, stuck: true })
+    expect(layout(55).bandHeight).toBe(25)
+    expect(layout(60).bandHeight).toBe(20)
+    expect(layout(75).bandHeight).toBe(15)
+  })
+
   it('pins both connection and schema as soon as scroll moves past the top', () => {
     // At viewTop = 5, S1 (natural 10) already sits at the connection's bottom
     // edge (15) rather than sliding behind A until viewTop reaches 10.

@@ -108,14 +108,8 @@ export function scrollForIndex(
 }
 
 // --- sticky pinning ---
-// Deep in a long tree the connection and schema rows scroll away, and
-// the context they carry goes with them. These helpers compute the
-// active depth-0/1 ancestor chain at each sticky slot (connection at
-// viewTop, schema one row below it). The DOM uses CSS position: sticky
-// inside per-section wrappers so the compositor owns per-frame pinning
-// and push-out; this layout matches that geometry for keeping scrolled-
-// out ancestors mounted, drawing the pin hairline, hit-testing hover,
-// and offsetting keyboard reveal.
+// Match the three sticky node slots in the virtual tree. Group controls
+// contribute to row offsets but scroll away under their parent node.
 
 export interface PinModel {
   /** Row depths, as given. */
@@ -164,8 +158,7 @@ export interface PinnedRow {
 }
 
 export interface PinLayout {
-  /** Active depth-0/1 rows, root first (connection then schema). Depth ≤ 1
-   *  only — a third sticky level would consume too much of the viewport. */
+  /** Root first: connection, schema, then the expanded table or view. */
   rows: PinnedRow[]
   /** Height of the viewport top strip currently covered by stuck rows. */
   bandHeight: number
@@ -198,22 +191,22 @@ export function pinnedLayout(
 ): PinLayout {
   const rows: PinnedRow[] = []
   if (model.depths.length === 0 || rowHeight <= 0) return { rows, bandHeight: 0 }
-  for (let depth = 0; depth <= 1; depth++) {
+  for (let depth = 0; depth <= 2; depth++) {
     const slotTop = viewTop + depth * rowHeight
     const rowAtSlot = rowAt ? rowAt(slotTop) : Math.floor(slotTop / rowHeight)
     const index = ancestorAtDepth(model, rowAtSlot, depth)
     if (index === -1) continue
     const natural = offsets?.[index] ?? index * rowHeight
     const end = model.nextShallow[index]
+    // A collapsed table has no subtree to pin over.
+    if (depth === 2 && end === index + 1) continue
     const pushedTo = (offsets?.[end] ?? end * rowHeight) - rowHeight
     const top = Math.min(Math.max(natural, slotTop), pushedTo)
     rows.push({ index, top, stuck: top > natural })
   }
   let bandBottom = viewTop
   for (const row of rows) {
-    if (row.stuck && row.top + rowHeight > bandBottom) {
-      bandBottom = row.top + rowHeight
-    }
+    if (row.stuck) bandBottom = Math.max(bandBottom, row.top + rowHeight)
   }
   return { rows, bandHeight: Math.max(0, bandBottom - viewTop) }
 }
