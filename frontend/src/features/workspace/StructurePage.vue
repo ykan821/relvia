@@ -858,7 +858,7 @@ const fieldsSession = useStructureGrid({
   editor: structureCellEditor,
   cellIcon: structureCellIcon,
   headerLabels: structureHeaderLabels,
-  widthOverrides: { Type: 140, Value: 80, Null: 70, Key: 44, Indexes: 44, Default: 150 },
+  widthOverrides: { Type: 140, Value: 80, Key: 60, Indexes: 96, Default: 150 },
   movedRows: () => movedRows.value,
   textColumns: columnToField,
   clearText: {
@@ -888,6 +888,24 @@ const {
   pasteIntoCell: fieldsPasteIntoCell,
   onPaste: onFieldsGridPaste,
 } = fieldsSession
+
+// Measure independently of the virtualized header so zoom and locale changes
+// also update the minimum while the column is off screen.
+const notNullLabel = ref<HTMLElement | null>(null)
+const notNullMinWidth = ref(104)
+watch(notNullLabel, (label, _, onCleanup) => {
+  if (!label) return
+  const observer = new ResizeObserver(() => {
+    const width = label.getBoundingClientRect().width
+    if (width > 0) notNullMinWidth.value = Math.ceil(width)
+  })
+  observer.observe(label)
+  onCleanup(() => observer.disconnect())
+})
+const fieldWidths = computed(() => ({
+  ...fieldsWidthOverrides.value,
+  Null: Math.max(notNullMinWidth.value, fieldsWidthOverrides.value.Null ?? 0),
+}))
 
 // Keep the controller's original values for editing and clipboard operations.
 const fieldsRows = computed(() => fieldsSession.rows.value.map((row) => {
@@ -920,7 +938,7 @@ function onAttributeStage(
 ): void {
   if (editLocked.value) return
   const row = edit.selectedRow.value
-  if (!row) return
+  if (!row || row.deleted) return
   if (field === 'unsigned') {
     const parts = splitTypeText(row.type)
     const head = withUnsignedInHead(parts.head, value === 'on')
@@ -1720,7 +1738,7 @@ const planErrorTab = computed(() =>
             v-for="tab in tabs"
             :key="tab"
             :value="tab"
-            class="relative flex h-(--chrome-control) cursor-pointer items-center rounded px-2 text-2xs text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground data-[state=active]:bg-accent data-[state=active]:text-foreground"
+            class="relative flex h-(--chrome-control) cursor-pointer items-center rounded px-2 text-2xs text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/50 data-[state=active]:bg-accent data-[state=active]:text-foreground"
           >
             <span
               v-if="planErrorTab === tab"
@@ -1739,12 +1757,12 @@ const planErrorTab = computed(() =>
       <div
         role="tabpanel"
         :aria-label="t(`structure.tabs.${activeTab}`)"
-        class="flex min-h-0 flex-1 flex-col"
+        class="relative flex min-h-0 flex-1 flex-col"
         :class="edit.applying.value ? 'pointer-events-none' : ''"
         :style="onGridTab && workspace.valueEditorOpen ? { marginBottom: workspace.valueEditorHeight + 'px' } : undefined"
       >
         <UiStateBlock
-          v-if="activeTab === 'fields' && edit.error.value"
+          v-if="edit.error.value"
           :message="edit.error.value"
           tone="error"
           mono
@@ -1761,6 +1779,11 @@ const planErrorTab = computed(() =>
              in the grid's gutter. -->
         <div v-else-if="activeTab === 'fields'" class="flex min-h-0 flex-1">
           <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <span
+              ref="notNullLabel"
+              aria-hidden="true"
+              class="invisible absolute w-max whitespace-nowrap border-r px-2 text-tree font-semibold"
+            >{{ structureHeaderLabels.Null }}</span>
             <Grid
               ref="fieldsGridEl"
               :instance="fieldsGrid"
@@ -1775,15 +1798,12 @@ const planErrorTab = computed(() =>
               :header-comments="false"
               :changed-cells="fieldsChangedCells"
               :deleted-rows="fieldsDeletedRows"
-              :width-overrides="fieldsWidthOverrides"
+              :width-overrides="fieldWidths"
               :row-handle="t('structure.dragRow')"
               @update-width-overrides="fieldsWidthOverrides = $event"
               @handle-press="onHandlePress"
               @paste="onFieldsGridPaste"
             />
-            <UiOverlay v-if="loadingPaint" class="text-xs text-muted-foreground">
-              {{ t('workspace.loading') }}
-            </UiOverlay>
           </div>
           <!-- the attributes panel: a resident shell — the empty state
                is a caption, not an absence (the grid's width never
@@ -1807,7 +1827,7 @@ const planErrorTab = computed(() =>
                 v-if="edit.selectedRow.value"
                 :row="edit.selectedRow.value"
                 :live="currentColumnOf(edit.selectedRow.value)"
-                :disabled="editLocked"
+                :disabled="editLocked || edit.selectedRow.value.deleted"
                 @stage="onAttributeStage"
               />
               <p v-else class="m-auto px-3 text-center text-3xs text-muted-foreground">
@@ -1856,6 +1876,9 @@ const planErrorTab = computed(() =>
             @paste="activeLoopGrid.onPaste"
           />
         </div>
+        <UiOverlay v-if="loadingPaint" class="text-xs text-muted-foreground">
+          {{ t('workspace.loading') }}
+        </UiOverlay>
       </div>
 
       <!-- plan bar: the staged DDL's review surface, resident between

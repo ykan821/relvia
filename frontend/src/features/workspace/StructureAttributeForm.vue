@@ -160,6 +160,7 @@ const stagedInvisible = computed(
       :disabled="disabled"
     >
       <UiCheckbox
+        :disabled="disabled"
         :model-value="unsigned"
         @update:model-value="emit('stage', 'unsigned', $event ? 'on' : 'off')"
       />
@@ -173,6 +174,7 @@ const stagedInvisible = computed(
       :disabled="disabled"
     >
       <UiCheckbox
+        :disabled="disabled"
         :model-value="autoIncrement"
         @update:model-value="emit('stage', 'auto_increment', $event ? 'on' : 'off')"
       />
@@ -189,6 +191,7 @@ const stagedInvisible = computed(
       :disabled="disabled"
     >
       <UiCheckbox
+        :disabled="disabled"
         :model-value="hasOnUpdate"
         @update:model-value="emit('stage', 'on_update', $event ? stageOnUpdate() : 'none')"
       />
@@ -245,6 +248,7 @@ const stagedInvisible = computed(
       :disabled="disabled"
     >
       <UiCheckbox
+        :disabled="disabled"
         :model-value="props.row?.invisible !== 'off' && (props.row?.invisible === 'on' || (props.live?.extra ?? '').includes('INVISIBLE'))"
         @update:model-value="emit('stage', 'invisible', $event ? 'on' : 'off')"
       />
