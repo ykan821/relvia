@@ -72,7 +72,7 @@ onBeforeUnmount(() => {
       :style="{ width: size + 'px' }"
     >
       <div class="flex h-(--chrome-row) shrink-0 items-center justify-between border-b border-border px-2">
-        <span class="truncate font-mono text-2xs font-semibold">{{ title }}</span>
+        <span class="truncate font-mono text-2xs font-semibold" :title="title">{{ title }}</span>
         <UiIconButton :icon="X" :title="closeTitle" @click="emit('close')" />
       </div>
       <slot />

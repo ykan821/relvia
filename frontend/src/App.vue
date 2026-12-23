@@ -268,7 +268,9 @@ onMounted(() => void relationsStore.loadEdges())
       <UiDock
         :open="workspace.dockOpen"
         :size="effectiveDockWidth"
-        :title="dockContext ? `${dockContext.schema}.${dockContext.table}` : t('menuItems.view.inspector')"
+        :title="dockContext
+          ? `${schemaTree?.connectionNames.get(dockContext.connectionId) || dockContext.connectionId} · ${dockContext.schema}.${dockContext.table}`
+          : t('menuItems.view.inspector')"
         :close-title="t('workspace.close')"
         @close="workspace.toggleDock()"
         @resize="workspace.setDockWidth"
