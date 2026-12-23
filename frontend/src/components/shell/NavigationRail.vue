@@ -1,12 +1,6 @@
 <script setup lang="ts">
-/**
- * Left navigation rail (shell chrome): fixed-width icon strip anchored
- * to the window's left edge. The Database entry toggles the left
- * database panel; entries whose backing panels are not yet implemented
- * stay visibly disabled until their features land.
- */
 import { useI18n } from 'vue-i18n'
-import { CodeXml, Database, History, Star } from 'lucide-vue-next'
+import { Database } from 'lucide-vue-next'
 
 defineProps<{
   databaseOpen: boolean
@@ -17,12 +11,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-
-const disabledItems = [
-  { key: 'favorites', icon: Star },
-  { key: 'recent', icon: History },
-  { key: 'queries', icon: CodeXml },
-] as const
 </script>
 
 <template>
@@ -33,7 +21,7 @@ const disabledItems = [
     <button
       type="button"
       class="relative flex h-(--chrome-row) w-full cursor-pointer items-center justify-center transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/50"
-      :class="databaseOpen ? 'text-foreground' : 'text-muted-foreground'"
+      :class="databaseOpen ? 'bg-accent text-foreground' : 'text-muted-foreground'"
       :aria-pressed="databaseOpen"
       :aria-label="t('rail.database')"
       :title="t('rail.database')"
@@ -46,21 +34,5 @@ const disabledItems = [
       />
       <Database class="size-4" />
     </button>
-
-    <span
-      v-for="item in disabledItems"
-      :key="item.key"
-      class="flex w-full justify-center"
-      :title="t(`rail.${item.key}`)"
-    >
-      <button
-        type="button"
-        disabled
-        class="flex h-(--chrome-row) w-full items-center justify-center text-muted-foreground disabled:pointer-events-none disabled:opacity-50"
-        :aria-label="t(`rail.${item.key}`)"
-      >
-        <component :is="item.icon" class="size-4" />
-      </button>
-    </span>
   </nav>
 </template>

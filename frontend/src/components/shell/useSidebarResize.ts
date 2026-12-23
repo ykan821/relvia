@@ -13,8 +13,8 @@ const MIN_MAIN_WIDTH = 480
 const MIN_MAIN_HEIGHT = 360
 /** TopMenuBar (30px) + status footer (24px), the fixed chrome rows. */
 const CHROME_HEIGHT = 54
-/** NavigationRail width at 100% scale (--chrome-rail: 2.25rem). */
-const RAIL_WIDTH = 36
+/** NavigationRail width at 100% scale (--chrome-rail: 2.125rem). */
+const RAIL_WIDTH = 34
 
 export function useSidebarResize() {
   const workspace = useWorkspaceStore()
