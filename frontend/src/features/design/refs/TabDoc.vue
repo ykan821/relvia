@@ -39,7 +39,7 @@ const runs = [
               class="group relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r border-border pl-3 pr-2 text-tree"
               :class="[
                 tab.id === activePrimary
-                  ? 'tab-active z-10 bg-card font-medium text-foreground'
+                  ? 'tab-active z-10 bg-card text-foreground'
                   : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
                 tab.busy ? 'tab-busy' : '',
               ]"
@@ -69,7 +69,7 @@ const runs = [
         <div class="h-20 bg-card/50" />
       </div>
       <template #notes>
-        The active tab is a segmented cell: bg-card, font-medium, and a
+        Tab labels keep the same weight. The active tab uses bg-card and a
         2px primary line along the strip's bottom edge (tab-active);
         cells divide by border-r. Inactive tabs are muted text. Strip:
         --chrome-row on --head with a bottom seam, wheel scrolls, drag

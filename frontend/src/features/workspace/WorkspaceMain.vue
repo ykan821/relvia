@@ -245,7 +245,7 @@ function copyTabName(): void {
           class="group relative flex h-full shrink-0 items-center border-r border-border pr-1 text-tree"
           :class="[
             tab.id === workspace.activeTabId
-              ? 'tab-active z-10 bg-card font-medium text-foreground'
+              ? 'tab-active z-10 bg-card text-foreground'
               : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
             tab.id === draggingTabId ? 'bg-card shadow-2' : '',
             workspace.tabStatus[tab.id]?.busy ? 'tab-busy' : '',
@@ -367,7 +367,7 @@ function copyTabName(): void {
                   />
                   <span
                     class="min-w-0 flex-1 whitespace-normal wrap-anywhere"
-                    :class="tab.id === workspace.activeTabId ? 'font-medium text-foreground' : ''"
+                    :class="tab.id === workspace.activeTabId ? 'text-foreground' : ''"
                   >
                     {{ tabTitle(tab) }}
                   </span>
