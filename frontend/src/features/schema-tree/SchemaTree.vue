@@ -41,6 +41,7 @@ import {
   Unplug,
 } from 'lucide-vue-next'
 import UiColumnDetails from '@/components/ui/UiColumnDetails.vue'
+import UiDriverIcon from '@/components/ui/UiDriverIcon.vue'
 import UiColumnTypeIcon from '@/components/ui/UiColumnTypeIcon.vue'
 import SchemaTreeToolbar from './SchemaTreeToolbar.vue'
 import {
@@ -387,7 +388,7 @@ const keyboardFocus = ref(true)
  *  so a selected or active row must not also carry it — otherwise its
  *  highlight only surfaces once the pointer leaves. */
 function tableRowClass(key: string): string {
-  if (key === activeTableKey.value) return 'bg-foreground/5 font-medium text-(--label-accent)'
+  if (key === activeTableKey.value) return 'bg-foreground/5 text-(--label-accent)'
   if (isSelectedNode('table', key)) return 'bg-accent/80'
   return 'hover:bg-foreground/5'
 }
@@ -398,11 +399,11 @@ function connectionError(connectionId: string): string {
   return state?.status === 'error' ? (state.message ?? '') : ''
 }
 
-function connectionIconTone(connectionId: string): string {
+function driverIconState(connectionId: string): 'brand' | 'muted' | 'error' {
   const status = connectionStates.value[connectionId]?.status
-  if (status === 'online') return 'text-(--icon-db) fill-current/15'
-  if (status === 'error') return 'text-error-text'
-  return 'text-muted-foreground'
+  if (status === 'online') return 'brand'
+  if (status === 'error') return 'error'
+  return 'muted'
 }
 
 function connectionTitle(connection: ConnConfig): string {
@@ -867,7 +868,7 @@ const visibleRows = computed<TreeRow[]>(() => {
 
 // --- virtual window ---
 // Section controls occupy a taller slot. All offsets scale with the UI.
-const SECTION_HEIGHT_REM = 2
+const SECTION_HEIGHT_REM = 2.25
 const ROW_HEIGHT_REM = 1.625
 const PAD_TOP_REM = 0.25 // py-1
 
@@ -2313,7 +2314,7 @@ function openExportFromMenu(): void {
                   v-if="connectionStates[row.key]?.status === 'loading'"
                   class="size-4 shrink-0 animate-spin text-muted-foreground"
                 />
-                <Database v-else class="size-4 shrink-0" :class="connectionIconTone(row.key)" />
+                <UiDriverIcon v-else class="size-4" :driver="row.meta.driver" :state="driverIconState(row.key)" />
                 <span
                   class="truncate"
                   :class="connectionOutsideScope(row.key) ? 'text-muted-foreground' : 'font-semibold'"
@@ -2387,9 +2388,6 @@ function openExportFromMenu(): void {
                     :key="pi"
                     :class="part.hit ? 'search-hit' : ''"
                   >{{ part.text }}</span>
-                </span>
-                <span v-if="!queryActive" class="shrink-0 text-2xs text-muted-foreground">
-                  · {{ t(category === 'table' ? 'search.tables' : 'schemaTree.views') }}
                 </span>
               </div>
             </div>
@@ -2466,7 +2464,7 @@ function openExportFromMenu(): void {
               :aria-busy="row.state?.loading"
               :id="dataRowKey(row.level, row.key)"
               :style="rowStyle(row, index)"
-              class="absolute flex items-center gap-px pl-1.5 before:absolute before:inset-x-0 before:inset-y-0.5 before:border-b before:border-l before:border-border before:pointer-events-none"
+              class="absolute flex items-center gap-px pb-1 pl-1.5 before:absolute before:inset-x-0 before:inset-y-0.5 before:border-b before:border-l before:border-border before:pointer-events-none"
               @mousedown.stop
               @focusin="selectNode(row)"
               @keydown.enter.stop
@@ -2783,6 +2781,17 @@ function openExportFromMenu(): void {
   --tree-indent: 0.625rem;
   --tree-surface: color-mix(in srgb, var(--card) 55%, var(--background));
   background: var(--tree-surface);
+}
+
+/* Keep the menu slot in the row even while its icon is hidden. */
+@media (hover: hover) {
+  [role='treeitem']:not(:hover, :focus-within) > button[aria-haspopup='menu'] {
+    opacity: 0;
+  }
+
+  [role='tree'][data-keyboard='true']:focus-visible [aria-selected='true'] > button[aria-haspopup='menu'] {
+    opacity: 1;
+  }
 }
 
 [role='tree'][data-keyboard='true']:focus-visible [aria-selected='true'] {
