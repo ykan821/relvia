@@ -2309,7 +2309,7 @@ function openExportFromMenu(): void {
                   v-if="loadingNodes.has(row.key)"
                   class="size-4 shrink-0 animate-spin text-muted-foreground"
                 />
-                <Database v-else class="size-4 shrink-0" :class="schemaIconTone(row.connectionId, row.schema)" />
+                <Database v-else class="size-4 shrink-0 fill-current/15" :class="schemaIconTone(row.connectionId, row.schema)" />
                 <span
                   class="truncate"
                   :title="row.schema"
@@ -2407,7 +2407,7 @@ function openExportFromMenu(): void {
                    (Eye, on the group header) the category. Color is the
                    object type's own tone. -->
               <ScanEye v-else-if="row.meta.kind === 'view'" class="size-4 shrink-0 text-(--icon-view)" />
-              <TableIcon v-else class="size-4 shrink-0 text-(--icon-table)" />
+              <TableIcon v-else class="size-4 shrink-0 text-(--icon-table) [&>rect]:fill-current/15" />
               <span class="truncate" :title="row.table">
                 <span
                   v-for="(part, pi) in nameParts(row.table, highlightPattern)"

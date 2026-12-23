@@ -269,7 +269,7 @@ function copyTabName(): void {
             @click="workspace.activateTab(tab.id)"
           >
             <template v-if="tab.kind === 'table' || tab.kind === 'structure'">
-              <TableIcon v-if="tab.kind === 'table'" class="size-3 shrink-0 text-(--icon-table)" />
+              <TableIcon v-if="tab.kind === 'table'" class="size-3 shrink-0 text-(--icon-table) [&>rect]:fill-current/15" />
               <PencilRuler v-else class="size-3 shrink-0 text-muted-foreground" />
               <span class="flex min-w-0">
                 <span class="max-w-40 truncate">{{ tab.table }}</span>
@@ -351,7 +351,7 @@ function copyTabName(): void {
                   </span>
                   <TableIcon
                     v-if="tab.kind === 'table'"
-                    class="size-3 shrink-0 text-(--icon-table)"
+                    class="size-3 shrink-0 text-(--icon-table) [&>rect]:fill-current/15"
                   />
                   <SquareCode
                     v-else-if="tab.kind === 'query'"
