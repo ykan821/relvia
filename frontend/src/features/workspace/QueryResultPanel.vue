@@ -85,7 +85,7 @@ function outcomeText(entry: HistoryEntry): string {
         <button
           v-for="entry in entries"
           :key="entry.id"
-          class="group flex max-w-64 shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-mono text-data"
+          class="group flex max-w-64 shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-data text-data tabular-nums"
           :class="[
             entry.id === selectedId ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-foreground/5',
             outcomeClass(entry),

@@ -2543,7 +2543,7 @@ defineExpose({
              Later presses inside the input use the browser's native text selection. -->
         <div
           v-if="editorCell"
-          class="pointer-events-none absolute left-0 flex w-full font-mono text-data"
+          class="pointer-events-none absolute left-0 flex w-full font-data text-data tabular-nums"
           :style="{
             top: editorCell.row * densityRowHeight + 'px',
             height: cellHeight + 'px',
@@ -2573,7 +2573,7 @@ defineExpose({
                   : (cellHint?.(editorCell.column) ?? display(editorCell.value))
               "
               :readonly="!editing"
-              class="absolute inset-0 h-full w-full cursor-text font-mono text-data not-italic outline-none"
+              class="absolute inset-0 h-full w-full cursor-text font-data text-data tabular-nums not-italic outline-none"
               :class="[
                 // The wrapper's left border already consumes one pixel.
                 editorCell.left > 0 ? 'pl-[7px]' : 'pl-2',

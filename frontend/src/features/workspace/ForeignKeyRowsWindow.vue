@@ -130,7 +130,7 @@ const windowClass = computed(() => {
     </div>
 
     <template #header>
-      <span class="min-w-0 flex-1 truncate font-mono text-data">
+      <span class="min-w-0 flex-1 truncate font-data text-data tabular-nums">
         {{ table }}.{{ column }} = {{ value }}
       </span>
       <UiButton variant="ghost" size="sm" :title="t('workspace.openInTab')" @click="openInTab">

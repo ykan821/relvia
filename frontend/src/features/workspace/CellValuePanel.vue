@@ -149,7 +149,7 @@ const editMenu = ref<{ x: number; y: number } | null>(null)
         v-model="draft"
         :readonly="!cell.editable || editLocked"
         :placeholder="isNull ? 'NULL' : ''"
-        class="min-h-0 flex-1 resize-none bg-transparent px-2 py-1 font-mono text-data leading-5 text-foreground outline-none"
+        class="min-h-0 flex-1 resize-none bg-transparent px-2 py-1 font-data text-data tabular-nums leading-5 text-foreground outline-none"
         :class="[
           isNull ? 'placeholder:italic placeholder:text-muted-foreground/60' : '',
           cell.editable && !editLocked ? 'cursor-text' : '',

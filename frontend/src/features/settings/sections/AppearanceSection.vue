@@ -61,18 +61,17 @@ const fontPick = computed({
 // typeface that later disappears degrades to the fallback in the stack.
 // The first entry is the default (value '' — no override), named by
 // the typeface the stack actually resolves to on this machine.
-const monoDefault = 'JetBrains Mono'
 const sansDefault = 'Inter / Noto Sans SC'
 const monoFaces = ['Consolas', 'Cascadia Mono', 'JetBrains Mono', 'Courier New'].filter(fontAvailable)
 const sansFaces = ['Segoe UI', 'Microsoft YaHei', 'Noto Sans SC'].filter(fontAvailable)
 
 const monoOption = computed(() => [
-  { value: '', label: `${monoDefault}${t('settings.fontDefaultSuffix')}` },
-  ...monoFaces.filter((face) => face !== monoDefault).map((face) => ({ value: face, label: face })),
+  { value: '', label: `${fontPrefs.value.sans || sansDefault}${t('settings.fontDefaultSuffix')}` },
+  ...monoFaces.map((face) => ({ value: face, label: face })),
 ])
 const sansOption = computed(() => [
   { value: '', label: `${sansDefault}${t('settings.fontDefaultSuffix')}` },
-  ...sansFaces.filter((face) => face !== sansDefault).map((face) => ({ value: face, label: face })),
+  ...sansFaces.map((face) => ({ value: face, label: face })),
 ])
 const monoPick = computed({
   get: () => fontPrefs.value.mono,

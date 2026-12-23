@@ -1,5 +1,16 @@
 @import 'tailwindcss';
 
+/* Canvas font strings cannot carry font-variant-numeric. Set the feature
+   on the digit face itself so selection and editor text have equal widths. */
+@font-face {
+  font-family: Inter;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  font-feature-settings: 'tnum' 1;
+  unicode-range: U+0030-0039;
+}
+
 /* Dark mode is class-based (.dark on <html>). */
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -130,7 +141,7 @@
   /* The data font size: the one text step the user retunes at runtime
      (the settings slider, px, data surfaces only). Chrome keeps the
      fixed rem steps in @theme; see the text-data utility. */
-  --data-font-size: 0.75rem;
+  --data-font-size: 0.8125rem;
 }
 
 .dark {
@@ -254,9 +265,8 @@
   --radius-md: 0.5rem;
   --radius-lg: 0.5rem;
 
-  /* Latin rides the platform UI font (its hinting is tuned for small
-     sizes — the CJK fonts' latin glyphs are not); CJK falls back to
-     the platform stack. */
+  /* Use the same tabular digits for canvas measurement and DOM editing. */
+  --font-data: Inter, var(--font-sans);
   --font-sans: 'Inter Variable', 'Noto Sans SC Variable', system-ui, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'Noto Sans SC Variable', 'SF Mono', 'Fira Code', 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
 

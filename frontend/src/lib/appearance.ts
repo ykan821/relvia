@@ -116,10 +116,10 @@ function initialFontPrefs(): FontPrefs {
         saved.dataFontSize >= FONT_MIN &&
         saved.dataFontSize <= FONT_MAX
           ? saved.dataFontSize
-          : 12,
+          : 13,
     }
   } catch {
-    return { mono: '', sans: '', dataFontSize: 12 }
+    return { mono: '', sans: '', dataFontSize: 13 }
   }
 }
 
@@ -131,6 +131,8 @@ function applyFontPrefs(): void {
   // override instead of writing an empty value.
   if (fontPrefs.value.mono) root.setProperty('--font-mono', `"${fontPrefs.value.mono}", monospace`)
   else root.removeProperty('--font-mono')
+  if (fontPrefs.value.mono) root.setProperty('--font-data', 'var(--font-mono)')
+  else root.removeProperty('--font-data')
   if (fontPrefs.value.sans) root.setProperty('--font-sans', `"${fontPrefs.value.sans}", sans-serif`)
   else root.removeProperty('--font-sans')
   // Data surfaces only (the text-data utility) — the chrome keeps its
