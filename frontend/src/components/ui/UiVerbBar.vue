@@ -26,10 +26,10 @@ const canDiscard = computed(() => props.contract?.canDiscard.value ?? false)
 </script>
 
 <template>
-  <div class="flex h-(--chrome-row) shrink-0 items-center gap-2 border-t border-border bg-(--head) px-2">
+  <div class="flex min-h-(--chrome-row) shrink-0 items-center gap-2 border-t border-border bg-(--head) px-2">
     <slot name="row-verbs" />
     <div v-if="$slots['row-verbs'] && contract" class="h-4 w-px shrink-0 bg-border" />
-    <div v-if="contract" class="flex shrink-0 items-center gap-1">
+    <div v-if="contract" class="flex shrink-0 items-center gap-2">
       <UiButton
         class="h-(--chrome-control)"
         :variant="pending > 0 ? 'primary' : 'ghost'"

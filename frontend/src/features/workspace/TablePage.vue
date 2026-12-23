@@ -1459,6 +1459,7 @@ onMounted(async () => {
     <UiVerbBar
       v-if="result"
       :contract="editable ? contract : undefined"
+      class="min-w-0 overflow-x-auto py-0.5"
       :class="loading ? 'relative z-30' : ''"
     >
       <template v-if="editable" #row-verbs>
@@ -1467,21 +1468,24 @@ onMounted(async () => {
           size="sm"
           class="h-(--chrome-control)"
           :disabled="loading || applyBusy"
+          :title="t('edit.addRow')"
+          :aria-label="t('edit.addRow')"
           @click="onAddRow"
         >
           <Plus class="size-3" />
-          {{ t('edit.addRow') }}
+          <span class="@max-[52rem]:hidden">{{ t('edit.addRow') }}</span>
         </UiButton>
         <UiButton
           variant="ghost"
           size="sm"
           class="h-(--chrome-control)"
           :title="t('edit.deleteSelected')"
+          :aria-label="t('edit.deleteSelected')"
           :disabled="!editable || loading || applyBusy || !hasSelectedRows"
           @click="onDeleteSelectedRows"
         >
           <Trash2 class="size-3" />
-          {{ t('cellMenu.deleteRow') }}
+          <span class="@max-[52rem]:hidden">{{ t('cellMenu.deleteRow') }}</span>
         </UiButton>
       </template>
 
@@ -1496,11 +1500,13 @@ onMounted(async () => {
           size="sm"
           class="h-(--chrome-control)"
           :pressed="workspace.valueEditorOpen"
+          :title="t('workspace.valueTab')"
+          :aria-label="t('workspace.valueTab')"
           :disabled="loading || applyBusy"
           @click="workspace.pressValueEditor()"
         >
           <SquarePen class="size-3" />
-          {{ t('workspace.valueTab') }}
+          <span class="@max-[52rem]:hidden">{{ t('workspace.valueTab') }}</span>
         </UiButton>
         <span
           v-if="cellPosition"
@@ -1508,7 +1514,13 @@ onMounted(async () => {
           :title="`${cellPosition.name} · ${t('gridMenu.rowNumbers')} ${cellPosition.row}`"
         >
           <span class="shrink-0 tabular-nums">{{ cellPosition.inserted ? '*' : '#' }}{{ cellPosition.row }}</span>
-          <span class="truncate">{{ cellPosition.name }}</span>
+          <span class="max-w-48 truncate">{{ cellPosition.name }}</span>
+        </span>
+        <span
+          v-if="editable && contract.pending.value > 0"
+          class="shrink-0 rounded bg-warning/10 px-1.5 py-0.5 text-2xs font-medium whitespace-nowrap text-warning-text tabular-nums"
+        >
+          {{ t('edit.pendingRows', contract.pending.value) }}
         </span>
       <!-- the result's view line: the stats and the pager sit to the
            verbs' right; the footer below keeps the pure readouts -->

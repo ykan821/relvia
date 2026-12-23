@@ -320,6 +320,7 @@ export default {
     deleteSelected: 'Delete Selected Rows',
     appliedToast: '{rows} row(s) in effect',
     apply: 'Commit',
+    pendingRows: '{count} row pending | {count} rows pending',
     applying: 'Applying…',
     applyCancelled: 'Apply cancelled — staged edits kept',
     droppedByReload: 'Reload dropped {rows} staged row(s)',

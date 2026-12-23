@@ -318,6 +318,7 @@ export default {
     deleteSelected: '删除选中行',
     appliedToast: '已生效 {rows} 行',
     apply: '提交',
+    pendingRows: '待提交 {count} 行',
     applying: '正在写入…',
     applyCancelled: '已取消写入，修改仍保留',
     droppedByReload: '重新加载数据，已丢弃 {rows} 行未保存的修改',
