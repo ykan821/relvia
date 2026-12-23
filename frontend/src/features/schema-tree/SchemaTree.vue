@@ -412,14 +412,18 @@ function connectionTitle(connection: ConnConfig): string {
   return error ? `${base} · ${error}` : base
 }
 
-/** A schema with its table list in hand reads the db tone (the gold
- *  object color); without one (list still in flight, or its fetch
- *  failed) it stays dim. */
-function schemaIconTone(connectionId: string, schemaName: string): string {
-  return catalog.tablesBySchema[schemaKey(connectionId, schemaName)]
+// Search temporarily reveals matching paths without changing expandedSchemas.
+// Index all tabs once so rendering each database only needs two lookups.
+const schemaIconTone = computed(() => {
+  const inTabs = new Set<string>()
+  for (const tab of workspace.tabs) {
+    const context = tableContextOf(tab) ?? queryContextOf(tab)
+    if (context?.schema) inTabs.add(schemaKey(context.connectionId, context.schema))
+  }
+  return (key: string) => expandedSchemas.value.has(key) || inTabs.has(key)
     ? 'text-(--icon-db)'
     : 'text-muted-foreground/60'
-}
+})
 
 /** Relations affordances apply to every connection (global canvas). */
 function isRelationsScope(): boolean {
@@ -2377,7 +2381,7 @@ function openExportFromMenu(): void {
                   v-if="loadingNodes.has(row.key)"
                   class="size-4 shrink-0 animate-spin text-muted-foreground"
                 />
-                <Database v-else class="size-4 shrink-0 fill-current/15" :class="schemaIconTone(row.connectionId, row.schema)" />
+                <Database v-else class="size-4 shrink-0 fill-current/15" :class="schemaIconTone(row.key)" />
                 <span
                   class="truncate"
                   :title="row.schema"
