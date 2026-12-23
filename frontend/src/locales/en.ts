@@ -60,11 +60,9 @@ export default {
     resetNotice: 'The saved workspace could not be read and was reset (tabs and history are gone)',
     previewHint: 'Click a cell to view and edit its full value',
     infoTab: 'Info',
-    closeConfirmTitle: 'Close Tab(s)?',
-    closeConfirmBodyEdits:
-      '{tabs} tab(s) will close; {dirty} hold unapplied edits ({rows} modified row(s)). Closing discards them.',
-    closeConfirmBodyBusy:
-      '{tabs} tab(s) will close; {dirty} still have a query running. Closing aborts it on the server.',
+    closeConfirmTitle: 'Close Tab? | Close {count} tabs?',
+    closeConfirmBodyEdits: 'Unsaved changes will be discarded.',
+    closeConfirmBodyBusy: 'Running queries will be stopped.',
     closeConfirmCancel: 'Cancel',
     closeConfirmDiscard: 'Discard and Close',
     quitConfirmTitle: 'Quit Relvia?',

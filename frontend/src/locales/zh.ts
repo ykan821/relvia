@@ -60,10 +60,9 @@ export default {
     resetNotice: '已保存的工作区无法读取，已重置为空工作区（标签页与历史已丢失）',
     previewHint: '点击格子查看与编辑完整值',
     infoTab: '表信息',
-    closeConfirmTitle: '关闭标签页？',
-    closeConfirmBodyEdits:
-      '将关闭 {tabs} 个标签页，其中 {dirty} 个有未应用的修改（共 {rows} 行），关闭后将被丢弃。',
-    closeConfirmBodyBusy: '将关闭 {tabs} 个标签页，其中 {dirty} 个仍有请求在运行；关闭将中止服务端查询。',
+    closeConfirmTitle: '关闭标签页？ | 关闭 {count} 个标签页？',
+    closeConfirmBodyEdits: '将丢弃未提交的修改。',
+    closeConfirmBodyBusy: '将中止正在运行的查询。',
     closeConfirmCancel: '取消',
     closeConfirmDiscard: '放弃并关闭',
     quitConfirmTitle: '退出 Relvia？',

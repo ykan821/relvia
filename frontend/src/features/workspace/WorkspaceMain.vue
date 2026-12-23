@@ -29,6 +29,7 @@ import UiPopoverItem from '@/components/ui/UiPopoverItem.vue'
 import UiPopoverMenu from '@/components/ui/UiPopoverMenu.vue'
 import { copyText } from '@/lib/clipboard'
 import { desktopAllowClose } from '@/api/rpc'
+import TabCloseDetails from './TabCloseDetails.vue'
 import TablePage from './TablePage.vue'
 import QueryPage from './QueryPage.vue'
 import StructurePage from './StructurePage.vue'
@@ -39,6 +40,7 @@ import { useWorkspaceStore, type WorkspaceTab } from '@/stores/workspace'
 
 const { t } = useI18n()
 const workspace = useWorkspaceStore()
+const props = defineProps<{ connectionNames?: ReadonlyMap<string, string> }>()
 
 const emit = defineEmits<{
   /** Reveal a table in the navigation tree — the tab menu's entry,
@@ -49,10 +51,26 @@ const emit = defineEmits<{
   'open-search': []
 }>()
 
+const ambiguousTabs = computed(() => {
+  const owners = new Map<string, string>()
+  const names = new Set<string>()
+  for (const tab of workspace.tabs) {
+    if (tab.kind !== 'table' && tab.kind !== 'structure') continue
+    const key = JSON.stringify([tab.table, tab.schema])
+    if (owners.has(key) && owners.get(key) !== tab.connectionId) names.add(key)
+    owners.set(key, tab.connectionId)
+  }
+  return names
+})
+
 function tabTitle(tab: WorkspaceTab): string {
-  if (tab.kind === 'table' || tab.kind === 'structure') return `${tab.schema}.${tab.table}`
   if (tab.kind === 'canvas') return t('relations.title')
-  return `${t('workspace.queryTab')} ${tab.sequence}`
+  const name = tab.kind === 'query'
+    ? t('workspace.queryTab') + ' ' + tab.sequence
+    : tab.table + '@' + tab.schema
+  const connection = props.connectionNames?.get(tab.connectionId) || tab.connectionId
+  const title = connection ? name + '(' + connection + ')' : name
+  return tab.kind === 'structure' ? title + '[' + t('tableMenu.designTable') + ']' : title
 }
 
 /** Ctrl+T opens a query tab on the best context available (see the
@@ -146,6 +164,10 @@ function onTabAuxClick(event: MouseEvent, tabId: string): void {
 
 // single preserves closeTab's neighbor fallback vs closeTabs' first tab.
 const confirmClose = ref<{ ids: string[]; single: boolean } | null>(null)
+const closingTab = computed(() => {
+  const ids = confirmClose.value?.ids
+  return ids?.length === 1 ? workspace.tabs.find((tab) => tab.id === ids[0]) : undefined
+})
 
 function requestCloseTab(id: string): void {
   if (workspace.tabAtRisk(id)) confirmClose.value = { ids: [id], single: true }
@@ -165,28 +187,11 @@ function proceedClose(): void {
   else workspace.closeTabs(request.ids)
 }
 
-/** What the dialog is about to discard, for its body copy. */
-function stakesOf(ids: string[]): { tabs: number; dirty: number; rows: number } {
-  let dirty = 0
-  let rows = 0
-  for (const id of ids) {
-    const status = workspace.tabStatus[id]
-    if (!status) continue
-    if (workspace.tabAtRisk(id)) dirty++
-    rows += status.pending
-  }
-  return { tabs: ids.length, dirty, rows }
-}
-
-const closeStakes = computed(() => stakesOf(confirmClose.value?.ids ?? []))
-
 // Native close handshake (desktop): the shell asks, the quit dialog
 // answers. Confirming closes the window without touching the tabs —
 // the process is going away either way.
 const quitConfirm = ref(false)
-const quitStakes = computed(() =>
-  stakesOf(workspace.tabs.filter((tab) => workspace.tabAtRisk(tab.id)).map((tab) => tab.id)),
-)
+const quitIds = computed(() => workspace.tabs.map((tab) => tab.id))
 
 watch(
   () => workspace.closeWindowRequested,
@@ -213,7 +218,9 @@ function closeRight(id: string): void {
 function copyTabName(): void {
   const tab = menuTab.value
   if (!tab) return
-  copyText(tab.kind === 'table' ? `${tab.schema}.${tab.table}` : tabTitle(tab))
+  if (tab.kind === 'table' || tab.kind === 'structure') copyText(tab.schema + '.' + tab.table)
+  else if (tab.kind === 'query') copyText(t('workspace.queryTab') + ' ' + tab.sequence)
+  else copyText(t('relations.title'))
 }
 </script>
 
@@ -230,11 +237,11 @@ function copyTabName(): void {
         @wheel="onTabStripWheel"
         @dblclick="onTabStripDblclick"
       >
-        <button
+        <div
           v-for="(tab, index) in workspace.tabs"
           :key="tab.id"
           :data-tab-id="tab.id"
-          class="group relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 border-r border-border pl-3 pr-2 text-tree"
+          class="group relative flex h-full shrink-0 items-center border-r border-border pr-1 text-tree"
           :class="[
             tab.id === workspace.activeTabId
               ? 'tab-active z-10 bg-card font-medium text-foreground'
@@ -248,54 +255,65 @@ function copyTabName(): void {
               : undefined
           "
           @pointerdown="onTabPress($event, tab)"
-          @click="workspace.activateTab(tab.id)"
           @contextmenu.prevent="onTabContext(tab.id, $event)"
           @mousedown.middle.prevent
           @auxclick="onTabAuxClick($event, tab.id)"
         >
-          <TableIcon
-            v-if="tab.kind === 'table'"
-            class="size-3 shrink-0 text-(--icon-table)"
-          />
-          <SquareCode
-            v-else-if="tab.kind === 'query'"
-            class="size-3 shrink-0 text-muted-foreground"
-          />
-          <Network
-            v-else-if="tab.kind === 'canvas'"
-            class="size-3 shrink-0 text-muted-foreground"
-          />
-          <!-- muted, not primary: the structure tab is a tool view beside
-               its data tab — the icon exists to tell the two apart -->
-          <PencilRuler
-            v-else-if="tab.kind === 'structure'"
-            class="size-3 shrink-0 text-muted-foreground"
-          />
-          {{ tabTitle(tab) }}
+          <button
+            type="button"
+            class="relative z-10 flex h-full min-w-0 cursor-pointer items-center gap-1.5 pl-3 pr-1.5 focus-visible:inset-ring focus-visible:inset-ring-ring"
+            :aria-current="tab.id === workspace.activeTabId ? 'page' : undefined"
+            :title="tabTitle(tab)"
+            :aria-label="tabTitle(tab)"
+            @click="workspace.activateTab(tab.id)"
+          >
+            <template v-if="tab.kind === 'table' || tab.kind === 'structure'">
+              <TableIcon v-if="tab.kind === 'table'" class="size-3 shrink-0 text-(--icon-table)" />
+              <PencilRuler v-else class="size-3 shrink-0 text-muted-foreground" />
+              <span class="flex min-w-0">
+                <span class="max-w-40 truncate">{{ tab.table }}</span>
+                <span class="max-w-24 truncate font-normal text-muted-foreground">@{{ tab.schema }}</span>
+                <span
+                  v-if="ambiguousTabs.has(JSON.stringify([tab.table, tab.schema]))"
+                  class="max-w-32 truncate font-normal text-muted-foreground"
+                >({{ connectionNames?.get(tab.connectionId) || tab.connectionId }})</span>
+              </span>
+            </template>
+            <template v-else-if="tab.kind === 'query'">
+              <SquareCode class="size-3 shrink-0 text-muted-foreground" />
+              {{ t('workspace.queryTab') }} {{ tab.sequence }}
+            </template>
+            <template v-else>
+              <Network class="size-3 shrink-0 text-muted-foreground" />
+              {{ t('relations.title') }}
+            </template>
+          </button>
           <!-- dirty dot shares the close-button slot: steady dot while
                edits wait, swaps to the close affordance on hover -->
-          <span
+          <button
+            type="button"
             data-tab-close
-            class="flex size-4 shrink-0 items-center justify-center rounded hover:bg-foreground/5"
+            class="relative z-10 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-foreground/5 focus-visible:ring-1 focus-visible:ring-ring"
+            :aria-label="t('workspace.close') + ' ' + tabTitle(tab)"
             :title="t('workspace.close')"
             @click.stop="requestCloseTab(tab.id)"
           >
             <span
               v-if="workspace.tabStatus[tab.id]?.pending"
-              class="size-1.5 rounded-full bg-warning group-hover:hidden"
+              class="size-1.5 rounded-full bg-warning group-hover:hidden group-focus-within:hidden"
             />
             <X
               class="size-2.5"
               :class="
                 workspace.tabStatus[tab.id]?.pending
-                  ? 'hidden group-hover:block'
+                  ? 'hidden group-hover:block group-focus-within:block'
                   : tab.id === workspace.activeTabId
                     ? 'opacity-60 group-hover:opacity-100'
-                    : 'opacity-0 group-hover:opacity-100'
+                    : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
               "
             />
-          </span>
-        </button>
+          </button>
+        </div>
         <!-- drop-slot placeholder: participates in the flex layout so
              siblings reflow around it and can never overlap — a plain
              gap (Chrome style: the opening, not an outline of it) -->
@@ -319,14 +337,14 @@ function copyTabName(): void {
         </DropdownMenuTrigger>
         <DropdownMenuPortal>
           <DropdownMenuContent as-child align="end" :side-offset="2">
-            <div :class="[MENU_CARD_CLASS, 'max-h-80 max-w-64 overflow-y-auto']">
+            <div :class="[MENU_CARD_CLASS, 'max-h-80 max-w-sm overflow-y-auto']">
               <DropdownMenuItem
                 v-for="tab in workspace.tabs"
                 :key="tab.id"
                 as-child
                 @select="workspace.activateTab(tab.id)"
               >
-                <UiPopoverItem>
+                <UiPopoverItem :title="tabTitle(tab)">
                   <span class="flex w-3 shrink-0 items-center justify-center text-foreground">
                     <Check v-if="tab.id === workspace.activeTabId" class="size-2.5" />
                   </span>
@@ -347,7 +365,7 @@ function copyTabName(): void {
                     class="size-3 shrink-0 text-muted-foreground"
                   />
                   <span
-                    class="min-w-0 flex-1 truncate"
+                    class="min-w-0 flex-1 whitespace-normal wrap-anywhere"
                     :class="tab.id === workspace.activeTabId ? 'font-medium text-foreground' : ''"
                   >
                     {{ tabTitle(tab) }}
@@ -415,18 +433,13 @@ function copyTabName(): void {
          confirm before their work is lost -->
     <UiDialog
       v-if="confirmClose"
-      :title="t('workspace.closeConfirmTitle')"
+      :title="t('workspace.closeConfirmTitle', confirmClose.ids.length)"
       :dismissable="false"
       @close="confirmClose = null"
     >
       <div class="space-y-3">
-        <p class="text-xs">
-          {{
-            closeStakes.rows > 0
-              ? t('workspace.closeConfirmBodyEdits', closeStakes)
-              : t('workspace.closeConfirmBodyBusy', closeStakes)
-          }}
-        </p>
+        <p v-if="closingTab" class="text-xs wrap-anywhere">{{ tabTitle(closingTab) }}</p>
+        <TabCloseDetails :ids="confirmClose.ids" />
         <div class="flex justify-end gap-2 pt-1">
           <UiButton variant="default" @click="confirmClose = null">
             {{ t('workspace.closeConfirmCancel') }}
@@ -446,13 +459,7 @@ function copyTabName(): void {
       @close="answerQuit(false)"
     >
       <div class="space-y-3">
-        <p class="text-xs">
-          {{
-            quitStakes.rows > 0
-              ? t('workspace.closeConfirmBodyEdits', quitStakes)
-              : t('workspace.closeConfirmBodyBusy', quitStakes)
-          }}
-        </p>
+        <TabCloseDetails :ids="quitIds" />
         <p v-if="workspace.overlayRisk > 0" class="text-xs">
           {{ t('workspace.quitConfirmExporting') }}
         </p>

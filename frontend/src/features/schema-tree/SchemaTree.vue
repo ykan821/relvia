@@ -49,6 +49,7 @@ import { copyText } from '@/lib/clipboard'
 import { setColumnDragPayload, setTableDragPayload } from '@/lib/dragPayload'
 import { highlightRegExp, nameParts, patternRegExp } from '@/lib/searchCore'
 import ExportWindow from '@/components/export/ExportWindow.vue'
+import TabCloseDetails from '@/features/workspace/TabCloseDetails.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiPopoverItem from '@/components/ui/UiPopoverItem.vue'
@@ -110,6 +111,9 @@ const catalog = useCatalogStore()
 const { connectedColumnSets, pinnedColumnSets } = storeToRefs(relationsStore)
 
 const connections = ref<ConnConfig[]>([])
+const connectionNames = computed(
+  () => new Map(connections.value.map(({ id, name }) => [id, name])),
+)
 const loadingConnections = ref(true)
 const loadError = ref('')
 
@@ -1740,6 +1744,7 @@ async function restoreExpansion(): Promise<void> {
 }
 
 defineExpose({
+  connectionNames,
   reloadConnections: loadConnections,
   revealTable,
   resetConnection: dropConnectionState,
@@ -1814,20 +1819,10 @@ async function openConnectionFromMenu(): Promise<void> {
 // any tab of the connection is open, confirm first.
 const closingConnection = ref<ConnConfig | null>(null)
 
-const closingStakes = computed(() => {
-  const target = closingConnection.value
-  if (!target) return { tabs: 0, dirty: 0, rows: 0 }
-  const ids = workspace.connectionTabIds(target.id)
-  let dirty = 0
-  let rows = 0
-  for (const id of ids) {
-    const status = workspace.tabStatus[id]
-    if (!status) continue
-    if (workspace.tabAtRisk(id)) dirty++
-    rows += status.pending
-  }
-  return { tabs: ids.length, dirty, rows }
-})
+const closingIds = computed(() =>
+  closingConnection.value ? workspace.connectionTabIds(closingConnection.value.id) : [],
+)
+const closingAtRisk = computed(() => closingIds.value.some(workspace.tabAtRisk))
 
 function closeConnectionFromMenu(): void {
   const connection = connectionOfMenu()
@@ -2610,29 +2605,22 @@ function openExportFromMenu(): void {
     <UiDialog
       v-if="closingConnection"
       :title="t('connections.closeTitle', { name: closingConnection.name })"
-      :dismissable="closingStakes.dirty === 0"
+      :dismissable="!closingAtRisk"
       @close="closingConnection = null"
     >
       <div class="space-y-3">
-        <p class="text-xs">
-          {{
-            closingStakes.rows > 0
-              ? t('workspace.closeConfirmBodyEdits', closingStakes)
-              : closingStakes.dirty > 0
-                ? t('workspace.closeConfirmBodyBusy', closingStakes)
-                : t('connections.closeTabsBody')
-          }}
-        </p>
+        <TabCloseDetails v-if="closingAtRisk" :ids="closingIds" />
+        <p v-else class="text-xs">{{ t('connections.closeTabsBody') }}</p>
         <div class="flex justify-end gap-2 pt-1">
           <UiButton variant="default" @click="closingConnection = null">
             {{ t('connections.cancel') }}
           </UiButton>
           <UiButton
-            :variant="closingStakes.dirty > 0 ? 'danger' : 'primary'"
+            :variant="closingAtRisk ? 'danger' : 'primary'"
             @click="confirmCloseConnection"
           >
             {{
-              closingStakes.dirty > 0
+              closingAtRisk
                 ? t('workspace.closeConfirmDiscard')
                 : t('connections.close')
             }}

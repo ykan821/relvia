@@ -658,7 +658,7 @@ onActivated(async () => {
   // The tab activates on pointerdown, before the browser focuses its button.
   requestAnimationFrame(() => {
     if (workspace.activeTabId !== props.tab.id || loading.value) return
-    if (document.activeElement?.getAttribute('data-tab-id') !== props.tab.id) return
+    if (document.activeElement?.closest('[data-tab-id]')?.getAttribute('data-tab-id') !== props.tab.id) return
     const grid = dataTableEl.value
     const cell = grid?.focusedCell
     if (cell) grid.focusEditInput(cell.row, cell.column)
