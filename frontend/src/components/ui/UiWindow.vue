@@ -95,11 +95,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 <template>
   <Teleport to="body">
-    <div class="fixed inset-0 z-40 bg-foreground/10">
+    <div class="fixed inset-0 z-40 bg-black/10">
       <div
         ref="layer"
         v-bind="$attrs"
-        class="absolute flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-3"
+        class="absolute flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2"
         :class="[
           position ? '' : 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2',
           drag ? 'cursor-grabbing' : '',

@@ -1705,15 +1705,15 @@ onMounted(async () => {
             })
           }}
         </p>
-        <div class="flex justify-end gap-2 pt-1">
-          <UiButton variant="default" @click="reloadGuard = null">
-            {{ t('edit.cancel') }}
-          </UiButton>
-          <UiButton variant="danger" @click="proceedReload">
-            {{ t('edit.reloadConfirmDiscard') }}
-          </UiButton>
-        </div>
       </div>
+      <template #footer>
+        <UiButton variant="default" @click="reloadGuard = null">
+          {{ t('edit.cancel') }}
+        </UiButton>
+        <UiButton variant="danger" @click="proceedReload">
+          {{ t('edit.reloadConfirmDiscard') }}
+        </UiButton>
+      </template>
     </UiDialog>
 
     <!-- apply guard: a bulk commit restates its scale once — the only
@@ -1730,15 +1730,15 @@ onMounted(async () => {
         <p class="text-xs">
           {{ t('edit.applyConfirmBody', { count: edit.bulkScale.value.toLocaleString() }) }}
         </p>
-        <div class="flex justify-end gap-2 pt-1">
-          <UiButton variant="default" @click="applyGuard = false">
-            {{ t('edit.cancel') }}
-          </UiButton>
-          <UiButton variant="primary" @click="confirmApply">
-            {{ t('edit.applyConfirmGo') }}
-          </UiButton>
-        </div>
       </div>
+      <template #footer>
+        <UiButton variant="default" @click="applyGuard = false">
+          {{ t('edit.cancel') }}
+        </UiButton>
+        <UiButton variant="primary" @click="confirmApply">
+          {{ t('edit.applyConfirmGo') }}
+        </UiButton>
+      </template>
     </UiDialog>
 
     <!-- hide guard: edits on a hidden column would apply invisibly -->
@@ -1752,15 +1752,15 @@ onMounted(async () => {
         <p class="text-xs">
           {{ t('edit.hideConfirmBody', { column: hideGuard, n: edit.columnPending(hideGuard) }) }}
         </p>
-        <div class="flex justify-end gap-2 pt-1">
-          <UiButton variant="default" @click="hideGuard = null">
-            {{ t('edit.cancel') }}
-          </UiButton>
-          <UiButton variant="danger" @click="doHideColumn(hideGuard)">
-            {{ t('edit.hideConfirmDiscard') }}
-          </UiButton>
-        </div>
       </div>
+      <template #footer>
+        <UiButton variant="default" @click="hideGuard = null">
+          {{ t('edit.cancel') }}
+        </UiButton>
+        <UiButton variant="danger" @click="doHideColumn(hideGuard)">
+          {{ t('edit.hideConfirmDiscard') }}
+        </UiButton>
+      </template>
     </UiDialog>
 
     <!-- apply failure: transient announcement (footer keeps the record) -->

@@ -46,13 +46,13 @@ function onOpenChange(open: boolean): void {
     <DialogPortal>
       <!-- the scrim dims, it does not frost — desktop modals dim what
            sits behind them; blur stays a popover-surface treatment -->
-      <DialogOverlay class="fixed inset-0 z-50 bg-black/25" />
+      <DialogOverlay class="fixed inset-0 z-50 bg-black/10" />
       <!-- the window shell's chrome without its behaviors: the title
            bar and corner X read as the modal they are — no drag. The X
            answers cancel, the same answer as Escape -->
       <DialogContent
         :aria-describedby="undefined"
-        class="fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-card text-foreground shadow-3 outline-none"
+        class="fixed top-1/2 left-1/2 z-50 flex -translate-x-1/2 -translate-y-1/2 max-h-[92dvh] min-w-[min(20rem,92vw)] flex-col overflow-hidden rounded border border-border bg-card text-foreground shadow-2 outline-none"
         :class="
           size === 'lg'
             ? 'max-w-[min(56rem,92vw)]'
@@ -73,10 +73,26 @@ function onOpenChange(open: boolean): void {
             <X class="size-3" />
           </button>
         </div>
-        <div class="p-4">
+        <div class="min-h-0 overflow-auto p-3 wrap-anywhere">
           <slot />
         </div>
+        <footer
+          v-if="$slots.footer"
+          class="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-muted/45 px-3 py-2"
+        >
+          <slot name="footer" />
+        </footer>
       </DialogContent>
     </DialogPortal>
   </DialogRoot>
 </template>
+
+<style scoped>
+footer > :deep(button) {
+  min-width: min(4.5rem, 100%);
+  min-height: var(--chrome-control);
+}
+footer > :deep(button.text-error-foreground) {
+  font-weight: 400;
+}
+</style>

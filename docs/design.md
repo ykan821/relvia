@@ -63,7 +63,8 @@
 |---|---|---|---|---|---|
 | 轻浮层 | `UiPopoverMenu`、`UiPopover`、`UiSelect` | `rounded-md` | `bg-popover/90` 毛玻璃 | `shadow-2` | 列表容器 `p-1`，条目为 `rounded` 全宽行 |
 | 检索面板 | Spotlight（`UiSearchPanel`） | `rounded-md` | `bg-popover/90` 毛玻璃 | `shadow-3` | `overflow-hidden`、`bg-black/15`；顶栏 `h-9 px-3`，列表与顶/底栏共 12px 左轴线 |
-| 对话框与窗口 | `UiDialog`、`UiWindow` | `rounded-lg` | 实色 `bg-card` | `shadow-3` | `overflow-hidden`、`bg-black/25` |
+| 对话框 | `UiDialog` | `rounded` | 实色 `bg-card` | `shadow-2` | `bg-black/10`，正文独立滚动，底部操作区固定 |
+| 窗口 | `UiWindow` | `rounded-lg` | 实色 `bg-card` | `shadow-2` | `overflow-hidden`、`bg-black/10` |
 | 瞬态通知 | `UiToast` | `rounded-md` | 实色 `bg-card` | `shadow-2` | 层级恒在模态之上 |
 | 提示气泡 | `UiTooltip` | `rounded-md` | 实色 `bg-popover` | `shadow-2` | `text-2xs`；单条短句，悬停与键盘聚焦显现，贴边自动翻转 |
 | 覆盖 dock 与内容区 | 数据库面板、对象详情面板（`UiDock`） | `0`（直角） | 内容 `bg-card`，数据库面板与对象详情面板 `bg-background` | `shadow-overlay`（朝内容） | 以 `bg-seam` 分隔 |

@@ -1970,14 +1970,14 @@ const planErrorTab = computed(() =>
         <TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning-text" />
         {{ t('structure.dataLossBody') }}
       </p>
-      <div class="mt-4 flex justify-end gap-2">
+      <template #footer>
         <UiButton variant="ghost" size="sm" @click="confirmLoss = false">
           {{ t('structure.dataLossCancel') }}
         </UiButton>
         <UiButton variant="primary" size="sm" @click="void applyDraft()">
           {{ t('structure.dataLossProceed') }}
         </UiButton>
-      </div>
+      </template>
     </UiDialog>
 
     <!-- apply failure: transient announcement; the reload keeps the

@@ -13,6 +13,7 @@ import {
   PencilRuler,
   SquareCode,
   Table as TableIcon,
+  TriangleAlert,
   X,
 } from 'lucide-vue-next'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -437,18 +438,25 @@ function copyTabName(): void {
       :dismissable="false"
       @close="confirmClose = null"
     >
-      <div class="space-y-3">
-        <p v-if="closingTab" class="text-xs wrap-anywhere">{{ tabTitle(closingTab) }}</p>
-        <TabCloseDetails :ids="confirmClose.ids" />
-        <div class="flex justify-end gap-2 pt-1">
-          <UiButton variant="default" @click="confirmClose = null">
-            {{ t('workspace.closeConfirmCancel') }}
-          </UiButton>
-          <UiButton variant="danger" @click="proceedClose">
-            {{ t('workspace.closeConfirmDiscard') }}
-          </UiButton>
+      <div class="flex items-center gap-3 py-1">
+        <TriangleAlert
+          v-if="confirmClose.ids.some(workspace.tabAtRisk)"
+          aria-hidden="true"
+          class="size-5 shrink-0 text-warning"
+        />
+        <div class="min-w-0 space-y-1 text-[color:color-mix(in_srgb,var(--muted-foreground)_75%,var(--foreground))]">
+          <p v-if="closingTab" class="text-tree font-medium text-foreground">{{ tabTitle(closingTab) }}</p>
+          <TabCloseDetails :ids="confirmClose.ids" />
         </div>
       </div>
+      <template #footer>
+        <UiButton variant="default" @click="confirmClose = null">
+          {{ t('workspace.closeConfirmCancel') }}
+        </UiButton>
+        <UiButton variant="danger" @click="proceedClose">
+          {{ t('workspace.closeConfirmDiscard') }}
+        </UiButton>
+      </template>
     </UiDialog>
 
     <!-- native close guard (desktop shell): same stakes, quitting the app -->
@@ -463,15 +471,15 @@ function copyTabName(): void {
         <p v-if="workspace.overlayRisk > 0" class="text-xs">
           {{ t('workspace.quitConfirmExporting') }}
         </p>
-        <div class="flex justify-end gap-2 pt-1">
-          <UiButton variant="default" @click="answerQuit(false)">
-            {{ t('workspace.closeConfirmCancel') }}
-          </UiButton>
-          <UiButton variant="danger" @click="answerQuit(true)">
-            {{ t('workspace.quitConfirmDiscard') }}
-          </UiButton>
-        </div>
       </div>
+      <template #footer>
+        <UiButton variant="default" @click="answerQuit(false)">
+          {{ t('workspace.closeConfirmCancel') }}
+        </UiButton>
+        <UiButton variant="danger" @click="answerQuit(true)">
+          {{ t('workspace.quitConfirmDiscard') }}
+        </UiButton>
+      </template>
     </UiDialog>
 
     <!-- pane content (single pane v1). One KeepAlive per tab: closing a

@@ -179,11 +179,11 @@ onMounted(reload)
     <UiDialog v-if="confirmingClear" :title="t('relations.clearConfirmTitle')" @close="confirmingClear = false">
       <div class="space-y-3">
         <p class="text-xs">{{ t('relations.clearConfirmBody', { count: allRelations.length }) }}</p>
-        <div class="flex justify-end gap-2 pt-1">
-          <UiButton variant="default" @click="confirmingClear = false">{{ t('relations.cancel') }}</UiButton>
-          <UiButton variant="danger" @click="clearRelations">{{ t('relations.clear') }}</UiButton>
-        </div>
       </div>
+      <template #footer>
+        <UiButton variant="default" @click="confirmingClear = false">{{ t('relations.cancel') }}</UiButton>
+        <UiButton variant="danger" @click="clearRelations">{{ t('relations.clear') }}</UiButton>
+      </template>
     </UiDialog>
 
     <UiDialog v-if="draft" :title="t('relations.editTitle')" @close="draft = null">
@@ -204,11 +204,11 @@ onMounted(reload)
           <span class="mb-1 block text-xs text-muted-foreground">{{ t('relations.name') }}</span>
           <UiInput v-model="draft.name" />
         </label>
-        <div class="flex justify-end gap-2 pt-1">
-          <UiButton variant="default" @click="draft = null">{{ t('relations.cancel') }}</UiButton>
-          <UiButton variant="primary" @click="saveDraft">{{ t('relations.save') }}</UiButton>
-        </div>
       </div>
+      <template #footer>
+        <UiButton variant="default" @click="draft = null">{{ t('relations.cancel') }}</UiButton>
+        <UiButton variant="primary" @click="saveDraft">{{ t('relations.save') }}</UiButton>
+      </template>
     </UiDialog>
   </div>
 </template>

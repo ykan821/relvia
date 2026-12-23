@@ -2611,22 +2611,22 @@ function openExportFromMenu(): void {
       <div class="space-y-3">
         <TabCloseDetails v-if="closingAtRisk" :ids="closingIds" />
         <p v-else class="text-xs">{{ t('connections.closeTabsBody') }}</p>
-        <div class="flex justify-end gap-2 pt-1">
-          <UiButton variant="default" @click="closingConnection = null">
-            {{ t('connections.cancel') }}
-          </UiButton>
-          <UiButton
-            :variant="closingAtRisk ? 'danger' : 'primary'"
-            @click="confirmCloseConnection"
-          >
-            {{
-              closingAtRisk
-                ? t('workspace.closeConfirmDiscard')
-                : t('connections.close')
-            }}
-          </UiButton>
-        </div>
       </div>
+      <template #footer>
+        <UiButton variant="default" @click="closingConnection = null">
+          {{ t('connections.cancel') }}
+        </UiButton>
+        <UiButton
+          :variant="closingAtRisk ? 'danger' : 'primary'"
+          @click="confirmCloseConnection"
+        >
+          {{
+            closingAtRisk
+              ? t('workspace.closeConfirmDiscard')
+              : t('connections.close')
+          }}
+        </UiButton>
+      </template>
     </UiDialog>
 
     <!-- delete confirmation: removal cascades to relation data -->
@@ -2636,14 +2636,14 @@ function openExportFromMenu(): void {
       @close="deletingConnection = null"
     >
       <p class="text-xs text-muted-foreground">{{ t('connections.deleteWarning') }}</p>
-      <div class="mt-3 flex justify-end gap-2">
+      <template #footer>
         <UiButton variant="default" @click="deletingConnection = null">
           {{ t('connections.cancel') }}
         </UiButton>
         <UiButton variant="danger" @click="confirmDeleteConnection">
           {{ t('connections.remove') }}
         </UiButton>
-      </div>
+      </template>
     </UiDialog>
 
     <UiToast v-if="loadToast" :message="loadToast" @close="loadToast = ''" />
