@@ -16,6 +16,8 @@ import { useI18n } from 'vue-i18n'
 import { isDesktop, RpcError } from '@/api/rpc'
 import {
   ChevronRight,
+  Ellipsis,
+  KeyRound,
   Columns3,
   Link2,
   ListOrdered,
@@ -39,8 +41,7 @@ import {
   Unplug,
 } from 'lucide-vue-next'
 import UiColumnDetails from '@/components/ui/UiColumnDetails.vue'
-import UiColumnLabel from '@/components/ui/UiColumnLabel.vue'
-import UiDriverIcon from '@/components/ui/UiDriverIcon.vue'
+import UiColumnTypeIcon from '@/components/ui/UiColumnTypeIcon.vue'
 import SchemaTreeToolbar from './SchemaTreeToolbar.vue'
 import {
   closeConnection,
@@ -376,16 +377,14 @@ const activeTableKey = computed(() => {
 })
 
 const treeScroll = ref<HTMLElement | null>(null)
+const keyboardFocus = ref(true)
 
 /** The table row's state class. The hover tint joins the default
  *  branch: the :hover variant out-specifies a plain background class,
  *  so a selected or active row must not also carry it — otherwise its
  *  highlight only surfaces once the pointer leaves. */
 function tableRowClass(key: string): string {
-  // The current table reads as a selection indicator (design.md 主色:
-  // primary serves selection) — a primary wash plus the primary text
-  // tier, not a gray band.
-  if (key === activeTableKey.value) return 'bg-(--sky) font-medium text-(--label-accent)'
+  if (key === activeTableKey.value) return 'bg-foreground/5 font-medium text-(--label-accent)'
   if (isSelectedNode('table', key)) return 'bg-accent/80'
   return 'hover:bg-foreground/5'
 }
@@ -396,16 +395,11 @@ function connectionError(connectionId: string): string {
   return state?.status === 'error' ? (state.message ?? '') : ''
 }
 
-/** The icon color IS the status, and the connection is the only level
- *  that carries one: brand = opened, muted = never opened, error =
- *  failed (the spinner replaces it while opening). A visible schema
- *  row belongs to an opened connection, so schemas carry no state of
- *  their own. */
-function driverIconState(connectionId: string): 'brand' | 'muted' | 'error' {
+function connectionIconTone(connectionId: string): string {
   const status = connectionStates.value[connectionId]?.status
-  if (status === 'online') return 'brand'
-  if (status === 'error') return 'error'
-  return 'muted'
+  if (status === 'online') return 'text-(--icon-db) fill-current/15'
+  if (status === 'error') return 'text-error-text'
+  return 'text-muted-foreground'
 }
 
 function connectionTitle(connection: ConnConfig): string {
@@ -538,6 +532,7 @@ async function revealSelected(): Promise<void> {
 }
 
 function onTreeKeydown(event: KeyboardEvent): void {
+  keyboardFocus.value = true
   hoveredRowIndex = -1
   cancelPrefetch()
   hideColumnDetails()
@@ -868,8 +863,8 @@ const visibleRows = computed<TreeRow[]>(() => {
 // first row (the container's top inset excluded); the ref stores the
 // raw position and the conversions live at the call sites.
 
-const ROW_HEIGHT_REM = 1.5 // h-6
-const PAD_TOP_REM = 0.25 // p-1's top inset
+const ROW_HEIGHT_REM = 1.625
+const PAD_TOP_REM = 0.25 // py-1
 
 const rootFontSizePx = computed(() => (Number(uiScale.value) / 100) * SCALE_BASE_PX)
 const rowHeightPx = computed(() => ROW_HEIGHT_REM * rootFontSizePx.value)
@@ -1021,25 +1016,15 @@ function stickyRowStyle(row: TreeRow): Record<string, string> {
   }
 }
 
-/** Slot for a non-pinnable row (table, column): absolute
- *  position by row index across the panel's full width — the depth
- *  indent is padding, so hover and selection states read as one
- *  whole row. */
+// Table actions and child rows share one branch line. The icon centers
+// align even when the sidebar is too narrow for full-width group buttons.
 function rowStyle(row: TreeRow, index: number): Record<string, string> {
+  const child = row.depth === 3
   return {
     top: `${index * rowHeightPx.value}px`,
-    left: '0',
+    left: child ? 'calc(2 * var(--tree-indent) + 1.5rem)' : 'calc(2 * var(--tree-indent))',
     right: '0',
     height: `${rowHeightPx.value}px`,
-    paddingLeft: `calc(${row.depth} * var(--tree-indent) + 0.375rem)`,
-    ...(row.depth > 0 && row.level !== 'column'
-      ? {
-          backgroundImage: 'linear-gradient(var(--border), var(--border))',
-          backgroundSize: '1px 100%',
-          backgroundPosition: `calc(${row.depth - 1} * var(--tree-indent) + 0.875rem) 0`,
-          backgroundRepeat: 'no-repeat',
-        }
-      : {}),
   }
 }
 
@@ -1171,6 +1156,7 @@ function revealRow(level: TreeLevel, key: string, mode: ScrollMode = 'nearest'):
 function onTreeMousedown(): void {
   hideColumnDetails()
   treeScroll.value?.focus({ preventScroll: true })
+  keyboardFocus.value = false
 }
 
 /** The connection row's toggle. The row carries its config (the flat
@@ -1184,7 +1170,7 @@ function onRowContext(row: TreeRow, event: MouseEvent): void {
   // Only record-setting rows license the menu; blank areas and the
   // keyboard Menu key never reach a row handler, and the scroller's
   // bubble listener prevents them outright.
-  rowMenuSeen = true
+  rowMenuSeen = event.type === 'contextmenu'
   treeMenuPoint.value = { x: event.clientX, y: event.clientY }
   if (row.level === 'connection') {
     onConnectionContext(row.meta)
@@ -2152,7 +2138,11 @@ function openExportFromMenu(): void {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
+  <div
+    class="flex h-full flex-col"
+    @pointerdown.capture="keyboardFocus = false"
+    @keydown.tab.capture="keyboardFocus = true"
+  >
     <SchemaTreeToolbar
       ref="toolbar"
       v-model:query="query"
@@ -2165,19 +2155,23 @@ function openExportFromMenu(): void {
       @toggle-sidebar="workspace.toggleSidebar()"
     />
 
-    <div class="flex shrink-0 items-center gap-1 border-b border-border p-1">
+    <div class="flex shrink-0 items-center border-b border-border p-[3px]">
       <button
         v-for="item in categories"
         :key="item.kind"
         type="button"
         :title="t(item.label)"
+        :aria-label="t(item.label)"
         :aria-pressed="!queryActive && category === item.kind"
         :disabled="queryActive || emptyCategory === item.kind"
-        class="flex h-(--chrome-control) min-w-0 cursor-pointer items-center gap-1 rounded px-2 text-2xs text-muted-foreground hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50 aria-pressed:bg-accent aria-pressed:text-primary"
+        class="flex size-(--chrome-control) cursor-pointer items-center justify-center rounded hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-50 aria-pressed:bg-(--active-tint)"
         @click="category = item.kind"
       >
-        <component :is="item.icon" class="size-3.5 shrink-0" />
-        <span class="truncate">{{ t(item.label) }}</span>
+        <component
+          :is="item.icon"
+          class="size-3.5"
+          :class="item.kind === 'table' ? 'text-(--icon-table) [&>rect]:fill-current/15' : 'text-(--icon-view)'"
+        />
       </button>
     </div>
 
@@ -2218,6 +2212,7 @@ function openExportFromMenu(): void {
       role="tree"
       class="relative isolate flex-1 overflow-auto text-tree outline-none"
       tabindex="0"
+      :data-keyboard="keyboardFocus"
       :aria-activedescendant="activeRowId"
       @compositionstart="onCompositionStart"
       @compositionend="onCompositionEnd"
@@ -2229,11 +2224,11 @@ function openExportFromMenu(): void {
       @mousemove.passive="onTreeHoverMove"
       @mouseleave="onTreeHoverLeave"
     >
-      <!-- Keep p-1 inside the scrollport rather than on the scroller itself:
+      <!-- Keep the inset inside the scrollport rather than on the scroller itself:
            in Chromium/WebView2, padding-top on the scroll container insets
            sticky top: 0 by that padding, leaving a 4px gap below the search
            bar. -->
-      <div role="none" class="p-1">
+      <div role="none" class="py-1 pr-1">
         <!-- The spacer owns the scroll height; the window mounts the visible
              rows plus any scrolled-out pinned ancestors. Non-pinnable rows sit
              at i × rowHeight; connection and schema rows render inside
@@ -2253,7 +2248,7 @@ function openExportFromMenu(): void {
                 :id="dataRowKey(row.level, row.key)"
                 :aria-level="row.depth + 1"
                 :style="stickyRowStyle(row)"
-                class="tree-pin-row pointer-events-auto sticky flex items-center gap-1 px-1.5 text-left group cursor-pointer"
+                class="tree-pin-row pointer-events-auto sticky flex items-center gap-1 px-0.5 text-left group cursor-pointer"
                 :class="rowPinClass(stuck)"
                 :aria-expanded="expandedConnections.has(row.key) || connectionHasHits(row.connectionId)"
                 :aria-selected="isSelectedNode('connection', row.key)"
@@ -2279,16 +2274,14 @@ function openExportFromMenu(): void {
                   v-if="connectionStates[row.key]?.status === 'loading'"
                   class="size-4 shrink-0 animate-spin text-muted-foreground"
                 />
-                <UiDriverIcon
-                  v-else
-                  :driver="row.meta.driver"
-                  :state="driverIconState(row.key)"
-                  class="size-4"
-                />
+                <Database v-else class="size-4 shrink-0" :class="connectionIconTone(row.key)" />
                 <span
                   class="truncate"
-                  :class="connectionOutsideScope(row.key) ? 'text-muted-foreground' : 'font-medium'"
+                  :class="connectionOutsideScope(row.key) ? 'text-muted-foreground' : 'font-semibold'"
                 >{{ row.meta.name }}</span>
+                <span class="truncate text-2xs text-muted-foreground">
+                  {{ row.meta.driver === 'mysql' ? 'MySQL' : row.meta.driver }}
+                </span>
                 <span
                   v-if="row.meta.readonly"
                   class="shrink-0 rounded-full bg-warning/12 px-1.5 py-px text-3xs font-medium text-warning-text"
@@ -2317,7 +2310,7 @@ function openExportFromMenu(): void {
                 :id="dataRowKey(row.level, row.key)"
                 :aria-level="row.depth + 1"
                 :style="stickyRowStyle(row)"
-                class="tree-pin-row pointer-events-auto sticky flex items-center gap-1 px-1.5 text-left group cursor-pointer"
+                class="tree-pin-row pointer-events-auto sticky flex items-center gap-1 px-0.5 text-left group cursor-pointer"
                 :class="rowPinClass(stuck)"
                 :aria-expanded="schemaRenderOpen(row.connectionId, row.schema)"
                 :aria-selected="isSelectedNode('schema', row.key)"
@@ -2356,6 +2349,9 @@ function openExportFromMenu(): void {
                     :class="part.hit ? 'search-hit' : ''"
                   >{{ part.text }}</span>
                 </span>
+                <span v-if="!queryActive" class="shrink-0 text-2xs text-muted-foreground">
+                  · {{ t(category === 'table' ? 'search.tables' : 'schemaTree.views') }}
+                </span>
               </div>
             </div>
 
@@ -2366,7 +2362,7 @@ function openExportFromMenu(): void {
               :id="dataRowKey(row.level, row.key)"
               :aria-level="row.depth + 1"
               :style="rowStyle(row, index)"
-              class="absolute flex items-center gap-1 rounded px-1.5 text-left group cursor-pointer"
+              class="absolute flex items-center gap-1 rounded px-0.5 text-left group cursor-pointer"
               :class="tableRowClass(row.key)"
               :aria-expanded="!queryActive && expandedTables.has(row.key)"
               :aria-current="row.key === activeTableKey ? 'page' : undefined"
@@ -2396,10 +2392,6 @@ function openExportFromMenu(): void {
                 v-if="loadingNodes.has(row.key)"
                 class="size-4 shrink-0 animate-spin text-muted-foreground"
               />
-              <!-- the icon shape says the object: table vs. view — the
-                   framed eye (ScanEye) marks the member, the plain one
-                   (Eye, on the group header) the category. Color is the
-                   object type's own tone. -->
               <ScanEye v-else-if="row.meta.kind === 'view'" class="size-4 shrink-0 text-(--icon-view)" />
               <TableIcon v-else class="size-4 shrink-0 text-(--icon-table) [&>rect]:fill-current/15" />
               <span class="truncate" :title="row.table">
@@ -2414,7 +2406,18 @@ function openExportFromMenu(): void {
                 v-if="isTableShown(row.connectionId, row.schema, row.table)"
                 class="size-1.5 shrink-0 rounded-full bg-primary"
               />
-              <!-- metadata slot: none — the tree carries no counts -->
+              <button
+                type="button"
+                tabindex="-1"
+                class="ml-auto flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                :title="t('connections.actions')"
+                :aria-label="`${row.table} · ${t('connections.actions')}`"
+                aria-haspopup="menu"
+                @dblclick.stop
+                @click.stop="onRowContext(row, $event)"
+              >
+                <Ellipsis class="size-3.5" />
+              </button>
             </div>
 
             <div
@@ -2423,9 +2426,13 @@ function openExportFromMenu(): void {
               :aria-label="row.table"
               :id="dataRowKey(row.level, row.key)"
               :style="rowStyle(row, index)"
-              class="absolute flex items-center"
+              class="absolute flex items-center border-b border-l border-border/65 pl-1"
               @mousedown.stop
-              @keydown.stop
+              @keydown.enter.stop
+              @keydown.space.stop
+              @keydown.esc.stop="treeScroll?.focus()"
+              @keydown.down="treeScroll?.focus()"
+              @keydown.up="treeScroll?.focus()"
             >
               <button
                 v-for="section in sections"
@@ -2438,13 +2445,20 @@ function openExportFromMenu(): void {
                 class="flex h-full min-w-0 max-w-6 flex-1 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-40 aria-pressed:bg-accent aria-pressed:text-primary"
                 @click="chooseSection(row, section.key)"
               >
-                <component :is="section.icon" class="size-3.5" />
+                <component
+                  :is="section.icon"
+                  class="size-3.5"
+                  :class="{
+                    'text-info-text': section.key === 'foreignKeys',
+                    'text-(--icon-db) fill-current': section.key === 'triggers',
+                  }"
+                />
               </button>
             </div>
             <div
               v-else-if="row.level === 'status'"
               :style="rowStyle(row, index)"
-              class="absolute flex items-center gap-1 pr-1 text-2xs text-muted-foreground"
+              class="absolute flex items-center gap-1 border-l border-border/65 pl-2 pr-1 text-2xs text-muted-foreground"
               role="status"
             >
               <template v-if="row.state.loading">
@@ -2470,10 +2484,10 @@ function openExportFromMenu(): void {
               :aria-level="row.depth + 1"
               :style="rowStyle(row, index)"
               :aria-selected="isSelectedNode(row.level, row.key)"
-              class="absolute flex cursor-pointer items-center gap-1 rounded pr-1 aria-selected:bg-accent hover:bg-foreground/5"
+              class="absolute flex cursor-pointer items-center gap-1 rounded-r border-l border-border/65 pl-2 pr-1 aria-selected:bg-accent hover:bg-foreground/5"
               @click="selectNode(row)"
             >
-              <component :is="row.icon" class="size-3.5 shrink-0 text-muted-foreground" />
+              <component :is="row.icon" class="size-4 shrink-0 text-muted-foreground" />
               <span class="truncate" :title="row.name">{{ row.name }}</span>
             </div>
             <!-- Column type and key membership are independent. -->
@@ -2483,7 +2497,7 @@ function openExportFromMenu(): void {
               :id="dataRowKey(row.level, row.key)"
               :aria-level="row.depth + 1"
               :style="rowStyle(row, index)"
-              class="absolute flex items-center gap-1 rounded px-1.5 text-left group cursor-pointer"
+              class="absolute flex items-center gap-1 rounded-r border-l border-border/65 pl-2 pr-1 text-left group cursor-pointer"
               :class="isSelectedNode('column', row.key) ? 'bg-accent/80' : 'hover:bg-foreground/5'"
               :aria-selected="isSelectedNode('column', row.key)"
               :aria-describedby="columnDetails?.row.key === row.key ? detailsId : undefined"
@@ -2492,16 +2506,18 @@ function openExportFromMenu(): void {
               @contextmenu.prevent="onRowContext(row, $event)"
               @dragstart="onRowDragStart($event, row)"
             >
-              <span class="h-full w-3 shrink-0 border-l border-border" aria-hidden="true" />
-              <UiColumnLabel
-                :column="row.meta"
-                :foreign-key="!!foreignKeyOf(tableKey(row.connectionId, row.schema, row.table), row.meta.name)"
-              >
-                <span
-                  v-if="isColumnInWorkingSet(row.connectionId, row.schema, row.table, row.meta.name)"
-                  class="size-1.5 shrink-0 rounded-full bg-primary"
-                />
-              </UiColumnLabel>
+              <UiColumnTypeIcon :type="row.meta.type" />
+              <span class="truncate" :title="row.meta.name">{{ row.meta.name }}</span>
+              <KeyRound v-if="row.meta.is_primary" class="size-3.5 shrink-0 text-(--icon-db)" aria-label="PK" />
+              <Link2
+                v-if="foreignKeyOf(tableKey(row.connectionId, row.schema, row.table), row.meta.name)"
+                class="size-3.5 shrink-0 text-info-text"
+                aria-label="FK"
+              />
+              <span
+                v-if="isColumnInWorkingSet(row.connectionId, row.schema, row.table, row.meta.name)"
+                class="size-1.5 shrink-0 rounded-full bg-primary"
+              />
             </div>
           </template>
         </div>
@@ -2714,9 +2730,14 @@ function openExportFromMenu(): void {
 
 <style scoped>
 [role='tree'] {
-  --tree-indent: 0.75rem;
-  --tree-surface: color-mix(in srgb, var(--card) 70%, var(--background));
+  --tree-indent: 0.625rem;
+  --tree-surface: color-mix(in srgb, var(--card) 55%, var(--background));
   background: var(--tree-surface);
+}
+
+[role='tree'][data-keyboard='true']:focus-visible [aria-selected='true'] {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
 }
 
 .dark [role='tree'] {
