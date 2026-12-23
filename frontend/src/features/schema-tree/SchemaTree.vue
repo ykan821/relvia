@@ -22,6 +22,9 @@ import {
   Link2,
   ListOrdered,
   Star,
+  CodeXml,
+  SquareFunction,
+  CalendarClock,
   ShieldCheck,
   Zap,
   Copy,
@@ -41,6 +44,7 @@ import {
   Trash2,
   Unplug,
 } from 'lucide-vue-next'
+import UiScrollStrip from '@/components/ui/UiScrollStrip.vue'
 import UiDetailsPopover from '@/components/ui/UiDetailsPopover.vue'
 import UiColumnDetails from '@/components/ui/UiColumnDetails.vue'
 import UiDriverIcon from '@/components/ui/UiDriverIcon.vue'
@@ -582,15 +586,6 @@ function onTreeKeydown(event: KeyboardEvent): void {
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return
   if (composing || event.isComposing) return
-  const button = event.target
-  if (button instanceof HTMLButtonElement && button.parentElement?.role === 'group' &&
-      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-    event.preventDefault()
-    const enabled = Array.from(button.parentElement.querySelectorAll<HTMLButtonElement>('button:enabled'))
-    const delta = event.key === 'ArrowLeft' ? -1 : 1
-    enabled[enabled.indexOf(button) + delta]?.focus()
-    return
-  }
   if (event.key.startsWith('Arrow')) {
     void nextTick(() => showColumnDetails(cursorRow()))
   }
@@ -1041,8 +1036,8 @@ watch(mountedRows, (rows) => {
   // Return focus before virtualization removes the focused control.
   const focused = document.activeElement
   if (focused instanceof HTMLButtonElement && treeScroll.value?.contains(focused)) {
-    const parent = focused.parentElement
-    if (parent?.matches('[role="group"], [role="status"]') &&
+    const parent = focused.closest('[role="group"], [role="status"]')
+    if (parent &&
         !rows.some(({ row }) => dataRowKey(row.level, row.key) === parent.id)) {
       treeScroll.value.focus({ preventScroll: true })
     }
@@ -2231,23 +2226,41 @@ function openExportFromMenu(): void {
     />
 
     <div class="flex shrink-0 items-center border-b border-border p-[3px]">
-      <button
-        v-for="item in categories"
-        :key="item.kind"
-        type="button"
-        :title="t(item.label)"
-        :aria-label="t(item.label)"
-        :aria-pressed="!queryActive && category === item.kind"
-        :disabled="queryActive || emptyCategory === item.kind"
-        class="flex size-(--chrome-control) cursor-pointer items-center justify-center rounded hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-50 aria-pressed:bg-(--active-tint)"
-        @click="category = item.kind"
-      >
-        <component
-          :is="item.icon"
-          class="size-4"
-          :class="item.kind === 'table' ? 'text-(--icon-table) [&>rect]:fill-current/15' : 'text-(--icon-view)'"
-        />
-      </button>
+      <UiScrollStrip :active="queryActive ? undefined : category">
+        <button
+          v-for="item in categories"
+          :key="item.kind"
+          type="button"
+          :title="t(item.label)"
+          :aria-label="t(item.label)"
+          :aria-pressed="!queryActive && category === item.kind"
+          :disabled="queryActive || emptyCategory === item.kind"
+          class="flex shrink-0 size-(--chrome-control) cursor-pointer items-center justify-center rounded hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-50 aria-pressed:bg-(--active-tint)"
+          @click="category = item.kind"
+        >
+          <component
+            :is="item.icon"
+            class="size-4"
+            :class="item.kind === 'table' ? 'text-(--icon-table) [&>rect]:fill-current/15' : 'text-(--icon-view)'"
+          />
+        </button>
+        <button
+          v-for="item in [
+            { icon: CodeXml, label: 'schemaTree.procedures' },
+            { icon: SquareFunction, label: 'schemaTree.functions' },
+            { icon: Zap, label: 'structure.tabs.triggers' },
+            { icon: CalendarClock, label: 'schemaTree.events' },
+          ]"
+          :key="item.label"
+          type="button"
+          disabled
+          :title="t(item.label)"
+          :aria-label="t(item.label)"
+          class="flex size-(--chrome-control) shrink-0 items-center justify-center text-muted-foreground opacity-50"
+        >
+          <component :is="item.icon" class="size-4" />
+        </button>
+      </UiScrollStrip>
     </div>
 
     <!-- Body states pin above the scroll area: they describe the tree
@@ -2508,27 +2521,29 @@ function openExportFromMenu(): void {
               @keydown.down="treeScroll?.focus()"
               @keydown.up="treeScroll?.focus()"
             >
-              <button
-                v-for="section in sections"
-                :key="section.key"
-                type="button"
-                :title="t(`structure.tabs.${section.key}`)"
-                :aria-label="t(`structure.tabs.${section.key}`)"
-                :aria-pressed="(row.state?.active ?? 'fields') === section.key"
-                :tabindex="(row.state?.active ?? 'fields') === section.key ? 0 : -1"
-                :disabled="sectionDisabled(row.state, section.key)"
-                class="flex h-6 min-w-0 max-w-6 flex-1 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-40 aria-pressed:bg-accent aria-pressed:text-primary"
-                @click="chooseSection(row, section.key)"
-              >
-                <component
-                  :is="section.icon"
-                  class="size-4"
-                  :class="{
-                    'text-info-text': section.key === 'foreignKeys',
-                    'text-(--icon-db) fill-current': section.key === 'triggers',
-                  }"
-                />
-              </button>
+              <UiScrollStrip :active="row.state?.active">
+                <button
+                  v-for="section in sections"
+                  :key="section.key"
+                  type="button"
+                  :title="t(`structure.tabs.${section.key}`)"
+                  :aria-label="t(`structure.tabs.${section.key}`)"
+                  :aria-pressed="(row.state?.active ?? 'fields') === section.key"
+                  :tabindex="(row.state?.active ?? 'fields') === section.key ? 0 : -1"
+                  :disabled="sectionDisabled(row.state, section.key)"
+                  class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-40 aria-pressed:bg-accent aria-pressed:text-primary"
+                  @click="chooseSection(row, section.key)"
+                >
+                  <component
+                    :is="section.icon"
+                    class="size-4"
+                    :class="{
+                      'text-info-text': section.key === 'foreignKeys',
+                      'text-(--icon-db) fill-current': section.key === 'triggers',
+                    }"
+                  />
+                </button>
+              </UiScrollStrip>
             </div>
             <div
               v-else-if="row.level === 'status'"

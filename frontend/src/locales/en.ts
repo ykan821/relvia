@@ -71,6 +71,9 @@ export default {
       'An export is still running. Quitting aborts it; the partial file stays on disk.',
   },
   schemaTree: {
+    procedures: 'Procedures',
+    functions: 'Functions',
+    events: 'Events',
     selectConnection: 'Select Connection',
     loading: 'loading…',
     empty: 'Create a connection first under "Database Connections"',
