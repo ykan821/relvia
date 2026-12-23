@@ -22,6 +22,7 @@ export default defineConfig(({ command }) => ({
     // Output into the Go package so it can be embedded at build time.
     outDir: '../internal/transport/http/dist',
     emptyOutDir: true,
+    license: true,
     rollupOptions: {
       // The Wails runtime bridge is served by the desktop shell's asset
       // server at runtime; it must not be bundled.

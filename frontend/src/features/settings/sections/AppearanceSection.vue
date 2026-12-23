@@ -61,8 +61,8 @@ const fontPick = computed({
 // typeface that later disappears degrades to the fallback in the stack.
 // The first entry is the default (value '' — no override), named by
 // the typeface the stack actually resolves to on this machine.
-const monoDefault = ['SF Mono', 'Fira Code', 'JetBrains Mono', 'Consolas'].find(fontAvailable) ?? ''
-const sansDefault = fontAvailable('Segoe UI') ? 'Segoe UI' : ''
+const monoDefault = 'JetBrains Mono'
+const sansDefault = 'Inter / Noto Sans SC'
 const monoFaces = ['Consolas', 'Cascadia Mono', 'JetBrains Mono', 'Courier New'].filter(fontAvailable)
 const sansFaces = ['Segoe UI', 'Microsoft YaHei', 'Noto Sans SC'].filter(fontAvailable)
 

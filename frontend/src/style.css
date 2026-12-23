@@ -257,8 +257,8 @@
   /* Latin rides the platform UI font (its hinting is tuned for small
      sizes — the CJK fonts' latin glyphs are not); CJK falls back to
      the platform stack. */
-  --font-sans: system-ui, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-mono: 'SF Mono', 'Fira Code', 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+  --font-sans: 'Inter Variable', 'Noto Sans SC Variable', system-ui, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'Noto Sans SC Variable', 'SF Mono', 'Fira Code', 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
 
   /* Density steps below the built-in text-xs (12px): data rows, status
      readouts, badges. */
