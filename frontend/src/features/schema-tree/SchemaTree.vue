@@ -277,36 +277,42 @@ watch(() => workspace.structureApplied, (change) => {
 })
 
 function sectionDisabled(state: SectionState | undefined, key: Section): boolean {
-  return key !== 'fields' && (state?.denied === true || state?.names?.[key].length === 0)
+  return key !== 'fields' && (!state || state.loading || state.denied || state.names?.[key].length === 0)
 }
 
-async function chooseSection(row: Extract<TreeRow, { level: 'sections' }>, key: Section): Promise<void> {
-  if (sectionDisabled(row.state, key)) return
+function chooseSection(row: Extract<TreeRow, { level: 'sections' }>, key: Section): void {
+  const state = row.state
+  if (!state || sectionDisabled(state, key)) return
   const { connectionId, schema, table } = row
-  if (!sectionsByTable.value.has(row.key)) {
-    sectionsByTable.value.set(row.key, { connectionId, schema, active: 'fields', loading: false, error: '', denied: false })
-  }
-  const state = sectionsByTable.value.get(row.key)!
   state.active = key
   selectNode({ level: 'table', key: tableKey(connectionId, schema, table), connectionId, schema, table })
-  if (key === 'fields' || state.names || state.loading) return
+  if (key !== 'fields' && !state.names) void loadSections(connectionId, schema, table)
+}
+
+async function loadSections(connectionId: string, schema: string, table: string): Promise<void> {
+  const key = sectionKey(connectionId, schema, table)
+  if (!sectionsByTable.value.has(key)) {
+    sectionsByTable.value.set(key, { connectionId, schema, active: 'fields', loading: false, error: '', denied: false })
+  }
+  const state = sectionsByTable.value.get(key)!
+  if (state.loading || state.names || state.denied) return
   state.error = ''
   state.loading = true
   const epoch = currentConnectionEpoch(connectionId)
   try {
     const info = await fetchTableInfo(connectionId, schema, table)
-    if (currentConnectionEpoch(connectionId) !== epoch || sectionsByTable.value.get(row.key) !== state) return
+    if (currentConnectionEpoch(connectionId) !== epoch || sectionsByTable.value.get(key) !== state) return
     state.names = {
       indexes: (info.indexes ?? []).map((entry) => entry.name),
       foreignKeys: (info.foreign_key_constraints ?? []).map((entry) => entry.name),
       triggers: (info.triggers ?? []).map((entry) => entry.name),
       checks: (info.check_constraints ?? []).map((entry) => entry.name),
     }
-    if (sectionDisabled(state, state.active)) {
+    if (state.active !== 'fields' && state.names[state.active].length === 0) {
       state.active = 'fields'
     }
   } catch (error) {
-    if (currentConnectionEpoch(connectionId) !== epoch || sectionsByTable.value.get(row.key) !== state) return
+    if (currentConnectionEpoch(connectionId) !== epoch || sectionsByTable.value.get(key) !== state) return
     state.error = errorMessage(error)
     state.denied = error instanceof RpcError && (error.code === 'rpc.forbidden' ||
       /\b(?:1044|1045|1142|1143|1227)\b.*(?:denied|privilege)/i.test(error.detail ?? ''))
@@ -987,6 +993,13 @@ const mountedRows = computed<MountedRow[]>(() => {
     mounted.push({ row: rows[i], index: i, stuck: stuckSet.has(i) })
   }
   return mounted
+})
+
+// Refresh and structure changes can invalidate an already expanded table.
+watch(mountedRows, (rows) => {
+  for (const { row } of rows) {
+    if (row.level === 'sections' && !row.state) void loadSections(row.connectionId, row.schema, row.table)
+  }
 })
 
 function onTreeScroll(): void {
@@ -1686,6 +1699,11 @@ async function toggleTable(
   // Same close-on-empty / close-on-failure rule as the schema level.
   const key = tableKey(connectionId, schemaName, tableName)
   await toggleBranch('table', key, expandedTables.value, async () => {
+    const connection = connections.value.find((item) => item.id === connectionId)
+    const table = catalog.tablesBySchema[schemaKey(connectionId, schemaName)]?.find((item) => item.name === tableName)
+    if (connection?.driver === 'mysql' && table?.kind === 'table') {
+      void loadSections(connectionId, schemaName, tableName)
+    }
     if (!(await ensureColumns(connectionId, schemaName, tableName))) return false
     return columnsByTable.value[key].length > 0
   })
@@ -2445,7 +2463,7 @@ function openExportFromMenu(): void {
                 v-for="section in sections"
                 :key="section.key"
                 type="button"
-                :title="section.key !== 'fields' && row.state?.denied ? row.state.error : t(`structure.tabs.${section.key}`)"
+                :title="section.key !== 'fields' && row.state?.error ? row.state.error : t(`structure.tabs.${section.key}`)"
                 :aria-label="t(`structure.tabs.${section.key}`)"
                 :aria-pressed="(row.state?.active ?? 'fields') === section.key"
                 :disabled="sectionDisabled(row.state, section.key)"
