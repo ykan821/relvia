@@ -86,18 +86,18 @@ function copyPreview(): void {
 </script>
 
 <template>
-  <div ref="root" class="flex shrink-0 flex-col bg-muted/40">
+  <div ref="root" class="flex shrink-0 flex-col bg-card">
     <UiResizeHandle
       direction="row"
       class="shrink-0"
       @mousedown.prevent="onResizeStart"
     />
     <div class="flex min-h-0 flex-col overflow-hidden" :style="{ height: height + 'px' }">
-      <div class="flex h-6 shrink-0 items-center gap-1 border-b border-border/60 px-2">
+      <div class="flex h-7 shrink-0 items-center gap-1 border-b border-border bg-muted/75 px-2">
         <!-- the data-loss grade rides the title as a suffix inside the
              truncating span, so a grade change rewords the title
              instead of popping a new element into the row -->
-        <span class="min-w-0 truncate text-2xs font-medium text-muted-foreground">
+        <span class="min-w-0 truncate font-mono text-xs font-semibold text-foreground">
           {{ t('structure.shared.sqlPreview') }}
           <span v-if="props.dropWarn" class="text-warning-text">
             · {{ t('structure.dataLossWarn') }}
@@ -113,13 +113,11 @@ function copyPreview(): void {
       </div>
       <p
         v-if="error"
-        class="mx-3 mb-2 min-h-0 flex-1 overflow-auto break-all font-mono text-2xs leading-relaxed text-error-text"
+        class="min-h-0 flex-1 overflow-auto p-2 break-all font-mono text-2xs leading-relaxed text-error-text"
       >
         {{ error }}
       </p>
-      <div v-else class="mx-3 mb-2 min-h-0 flex-1 overflow-hidden rounded border border-border bg-card">
-        <SqlTextView :text="sql" size-class="h-full text-2xs text-foreground" />
-      </div>
+      <SqlTextView v-else :text="sql" size-class="overflow-hidden px-1 text-2xs text-foreground" />
     </div>
   </div>
 </template>
