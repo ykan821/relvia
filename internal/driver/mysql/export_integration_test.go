@@ -223,37 +223,27 @@ func TestExportIntegration(t *testing.T) {
 	// server-side temp file plus a one-shot download token; the driver
 	// never sees an empty path.
 
-	// A mid-stream cancel: the keyless export runs one unbounded
-	// statement; once the file shows its first flushed buffer the run
-	// is cancelled — the context error surfaces and the partial file
-	// is removed.
-	exec("CREATE TABLE `" + schema + "`.big (id BIGINT PRIMARY KEY)")
-	exec("SET SESSION cte_max_recursion_depth = 5000000")
-	// Three million rows: the export must still be mid-run when the
-	// cancel lands, even on a fast local loopback.
-	exec(fmt.Sprintf("INSERT INTO `%s`.big (id) WITH RECURSIVE seq AS (SELECT 1 AS id"+
-		" UNION ALL SELECT id + 1 FROM seq WHERE id < 3000000) SELECT id FROM seq", schema))
+	// Wide rows flush the CSV buffer early. Cancel from the progress
+	// callback while the stream still has rows to read.
+	exec("CREATE TABLE `" + schema + "`.big AS SELECT id, REPEAT('x', 1024) AS name FROM `" + schema + "`.t")
 	bigPath := filepath.Join(dir, "big.csv")
-	bigCtx, cancelBig := context.WithCancel(context.Background())
-	bigDone := make(chan error, 1)
-	go func() {
-		_, exportErr := conn.Export(bigCtx, domain.QuerySpec{Schema: schema, Table: "big"},
-			"csv", bigPath, domain.ExportOptions{}, nil)
-		bigDone <- exportErr
-	}()
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		if info, statErr := os.Stat(bigPath); statErr == nil && info.Size() > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			cancelBig()
-			t.Fatal("the streamed file never showed its first flush")
-		}
-		time.Sleep(10 * time.Millisecond)
+	bigCtx, cancelBig := context.WithTimeout(ctx, 30*time.Second)
+	defer cancelBig()
+	var streamed int64
+	_, exportErr := conn.Export(bigCtx, domain.QuerySpec{Schema: schema, Table: "big"},
+		"csv", bigPath, domain.ExportOptions{}, func(delta int64) {
+			streamed += delta
+			if streamed >= 256 && streamed-delta < 256 {
+				if info, statErr := os.Stat(bigPath); statErr != nil || info.Size() == 0 {
+					t.Errorf("expected a nonempty CSV before cancellation, stat: %v", statErr)
+				}
+				cancelBig()
+			}
+		})
+	if streamed < 256 || streamed >= int64(len(values)) {
+		t.Fatalf("expected cancellation during export, wrote %d of %d rows", streamed, len(values))
 	}
-	cancelBig()
-	if exportErr := <-bigDone; !errors.Is(exportErr, context.Canceled) {
+	if !errors.Is(exportErr, context.Canceled) {
 		t.Fatalf("mid-stream cancel must surface the context error, got %v", exportErr)
 	}
 	if _, statErr := os.Stat(bigPath); !os.IsNotExist(statErr) {
