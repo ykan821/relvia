@@ -13,9 +13,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
-import { isDesktop } from '@/api/rpc'
+import { isDesktop, RpcError } from '@/api/rpc'
 import {
   ChevronRight,
+  Columns3,
+  Link2,
+  ListOrdered,
+  ShieldCheck,
+  Zap,
   Copy,
   Database,
   Eye,
@@ -66,6 +71,7 @@ import {
   fetchColumns,
   fetchForeignKeys,
   fetchTables,
+  fetchTableInfo,
   invalidateColumns,
   invalidateConnectionMetadata,
   invalidateForeignKeys,
@@ -235,6 +241,80 @@ watch(
 const columnsByTable = ref<Record<string, ColumnMeta[]>>({})
 const foreignKeysByTable = ref<Record<string, FK[]>>({})
 
+const sections = [
+  { key: 'fields', icon: Columns3 },
+  { key: 'indexes', icon: ListOrdered },
+  { key: 'foreignKeys', icon: Link2 },
+  { key: 'triggers', icon: Zap },
+  { key: 'checks', icon: ShieldCheck },
+] as const
+type Section = typeof sections[number]['key']
+type SectionState = {
+  connectionId: string
+  schema: string
+  active: Section
+  loading: boolean
+  error: string
+  denied: boolean
+  names?: Record<Exclude<Section, 'fields'>, string[]>
+}
+const sectionsByTable = ref(new Map<string, SectionState>())
+
+function sectionKey(connectionId: string, schema: string, table: string): string {
+  return JSON.stringify([connectionId, schema, table])
+}
+
+function clearSections(connectionId: string, schema?: string): void {
+  for (const [key, state] of sectionsByTable.value) {
+    if (state.connectionId === connectionId && (schema === undefined || state.schema === schema)) {
+      sectionsByTable.value.delete(key)
+    }
+  }
+}
+
+watch(() => workspace.structureApplied, (change) => {
+  if (change) sectionsByTable.value.delete(sectionKey(change.connectionId, change.schema, change.table))
+})
+
+function sectionDisabled(state: SectionState | undefined, key: Section): boolean {
+  return key !== 'fields' && (state?.denied === true || state?.names?.[key].length === 0)
+}
+
+async function chooseSection(row: Extract<TreeRow, { level: 'sections' }>, key: Section): Promise<void> {
+  if (sectionDisabled(row.state, key)) return
+  const { connectionId, schema, table } = row
+  if (!sectionsByTable.value.has(row.key)) {
+    sectionsByTable.value.set(row.key, { connectionId, schema, active: 'fields', loading: false, error: '', denied: false })
+  }
+  const state = sectionsByTable.value.get(row.key)!
+  state.active = key
+  selectNode({ level: 'table', key: tableKey(connectionId, schema, table), connectionId, schema, table })
+  if (key === 'fields' || state.names || state.loading) return
+  state.error = ''
+  state.loading = true
+  const epoch = currentConnectionEpoch(connectionId)
+  try {
+    const info = await fetchTableInfo(connectionId, schema, table)
+    if (currentConnectionEpoch(connectionId) !== epoch || sectionsByTable.value.get(row.key) !== state) return
+    state.names = {
+      indexes: (info.indexes ?? []).map((entry) => entry.name),
+      foreignKeys: (info.foreign_key_constraints ?? []).map((entry) => entry.name),
+      triggers: (info.triggers ?? []).map((entry) => entry.name),
+      checks: (info.check_constraints ?? []).map((entry) => entry.name),
+    }
+    if (sectionDisabled(state, state.active)) {
+      state.active = 'fields'
+    }
+  } catch (error) {
+    if (currentConnectionEpoch(connectionId) !== epoch || sectionsByTable.value.get(row.key) !== state) return
+    state.error = errorMessage(error)
+    state.denied = error instanceof RpcError && (error.code === 'rpc.forbidden' ||
+      /\b(?:1044|1045|1142|1143|1227)\b.*(?:denied|privilege)/i.test(error.detail ?? ''))
+  } finally {
+    state.loading = false
+  }
+}
+
 /** Drop the connection's per-table caches — the columns and foreign
  *  keys entries whose key carries its id prefix. */
 function dropConnectionCaches(connectionId: string): void {
@@ -258,13 +338,14 @@ const loadingNodes = ref(new Set<string>())
 /** The row a single click or right-click selected — one selection for
  *  the whole tree, tagged by level so the per-level key formats cannot
  *  collide. Anchor for future row actions (context menu). */
-type TreeLevel = 'connection' | 'schema' | 'table' | 'column'
+type TreeLevel = TreeRow['level']
 
 /** The selection carries the structured names beside the key: the key
  *  formats collide when an identifier contains a separator (schema
  *  "a.b" re-parses as table "a" + "b"), so reveal must never recover
  *  the path from the key. */
 type SelectedNode =
+  | { level: 'member'; key: string; connectionId: string; schema: string; table: string }
   | { level: 'connection'; key: string }
   | { level: 'schema'; key: string; connectionId: string; schema: string }
   | { level: 'table'; key: string; connectionId: string; schema: string; table: string }
@@ -276,7 +357,8 @@ const selectedNode = ref<SelectedNode | null>(null)
  *  picked something, so clearing the query owes it a reveal. */
 let pickedDuringSearch = false
 
-function selectNode(selection: SelectedNode): void {
+function selectNode(selection: SelectedNode | TreeRow): void {
+  if (selection.level === 'sections' || selection.level === 'status') return
   if (queryActive.value) pickedDuringSearch = true
   selectedNode.value = selection
 }
@@ -431,7 +513,7 @@ watch(query, (value, previous) => {
  *  itself may not render after the tree is restored. */
 async function revealSelected(): Promise<void> {
   const selected = selectedNode.value
-  if (!selected || selected.level === 'column') return
+  if (!selected || selected.level === 'column' || selected.level === 'member') return
   if (selected.level === 'connection') {
     // The connection row always renders after the restore — it only
     // needs to be brought on screen.
@@ -697,6 +779,9 @@ watch(emptyCategory, (empty) => {
 // render source and the track the arrows walk against.
 
 type TreeRow =
+  | { level: 'sections'; key: string; connectionId: string; schema: string; table: string; depth: number; state?: SectionState }
+  | { level: 'status'; key: string; connectionId: string; schema: string; table: string; depth: number; state: SectionState; parent: Extract<TreeRow, { level: 'sections' }> }
+  | { level: 'member'; key: string; connectionId: string; schema: string; table: string; depth: number; name: string; icon: typeof ListOrdered }
   | { level: 'connection'; key: string; connectionId: string; depth: number; meta: ConnConfig }
   | { level: 'schema'; key: string; connectionId: string; schema: string; depth: number }
   | { level: 'table'; key: string; connectionId: string; schema: string; table: string; depth: number; meta: TableName }
@@ -738,7 +823,27 @@ const visibleRows = computed<TreeRow[]>(() => {
         // Columns are neither hits nor paths — they hide under a query
         // and return with the expansion state on clear.
         if (queryActive.value || !expandedTables.value.has(tableRowKey)) continue
-        for (const column of columnsByTable.value[tableRowKey] ?? []) {
+        const columns = columnsByTable.value[tableRowKey]
+        if (!columns) continue
+        if (table.kind === 'table' && connection.driver === 'mysql') {
+          const key = sectionKey(connection.id, schema.name, table.name)
+          const state = sectionsByTable.value.get(key)
+          const path = { connectionId: connection.id, schema: schema.name, table: table.name, depth: 3 }
+          const parent = { ...path, level: 'sections' as const, key, state }
+          rows.push(parent)
+          if (state && state.active !== 'fields') {
+            if (state.loading || state.error) {
+              rows.push({ ...path, level: 'status', key, state, parent })
+            } else {
+              const icon = sections.find((section) => section.key === state.active)!.icon
+              for (const name of state.names?.[state.active] ?? []) {
+                rows.push({ ...path, level: 'member', key: JSON.stringify([key, state.active, name]), name, icon })
+              }
+            }
+            continue
+          }
+        }
+        for (const column of columns) {
           rows.push({
             level: 'column',
             key: columnKey(connection.id, schema.name, table.name, column.name),
@@ -968,7 +1073,7 @@ onBeforeUnmount(() => heightObserver?.disconnect())
 // count as results and participate in keyboard navigation.
 const walkRows = computed<TreeRow[]>(() => {
   const pattern = namePattern.value
-  if (!pattern) return visibleRows.value
+  if (!pattern) return visibleRows.value.filter((row) => row.level !== 'sections' && row.level !== 'status')
   return visibleRows.value.filter((row) => {
     if (!connectionHasHits(row.connectionId)) return false
     return row.level === 'table' || (row.level === 'schema' && pattern.test(row.schema))
@@ -1093,7 +1198,7 @@ function onRowContext(row: TreeRow, event: MouseEvent): void {
     onTableContext(row.connectionId, row.schema, row.table)
     return
   }
-  onColumnContext(row.connectionId, row.schema, row.table, row.meta.name)
+  if (row.level === 'column') onColumnContext(row.connectionId, row.schema, row.table, row.meta.name)
 }
 
 // The scroller's bubble listener runs after the row handlers: a right
@@ -1156,7 +1261,7 @@ function moveCursor(delta: number): void {
  *  step into the first child of an expanded one. Leaf rows stay put. */
 function expandCursorRow(): void {
   const row = cursorRow()
-  if (!row || row.level === 'column') return
+  if (!row || (row.level !== 'connection' && row.level !== 'schema' && row.level !== 'table')) return
   const expanded =
     row.level === 'connection'
       ? expandedConnections.value.has(row.key)
@@ -1389,6 +1494,7 @@ function currentConnectionEpoch(connectionId: string): number {
 }
 
 function bumpConnectionEpoch(connectionId: string): number {
+  clearSections(connectionId)
   const next = currentConnectionEpoch(connectionId) + 1
   connectionEpoch.set(connectionId, next)
   return next
@@ -1828,6 +1934,7 @@ async function refreshSchemaFromMenu(): Promise<void> {
   try {
     const tables = await fetchTables(menu.connectionId, menu.schema)
     if (currentConnectionEpoch(menu.connectionId) !== epoch) return
+    clearSections(menu.connectionId, menu.schema)
     catalog.setSchemaTables(menu.connectionId, menu.schema, toNameList(tables))
     // The close-on-empty rule from the expand path applies here too: a
     // list that comes back empty turns the row into a leaf.
@@ -1877,7 +1984,8 @@ function dropConnectionState(connectionId: string): void {
   // the bare id — both die with the connection.
   if (
     selectedNode.value &&
-    (selectedNode.value.key.startsWith(prefix) || selectedNode.value.key === connectionId)
+    (selectedNode.value.key.startsWith(prefix) || selectedNode.value.key === connectionId ||
+      ('connectionId' in selectedNode.value && selectedNode.value.connectionId === connectionId))
   ) {
     selectedNode.value = null
   }
@@ -1956,6 +2064,7 @@ async function refreshTableFromMenu(): Promise<void> {
   if (!menu) return
   const key = tableKey(menu.connectionId, menu.schema, menu.table)
   const epoch = currentConnectionEpoch(menu.connectionId)
+  sectionsByTable.value.delete(sectionKey(menu.connectionId, menu.schema, menu.table))
   invalidateColumns(menu.connectionId, menu.schema, menu.table)
   invalidateForeignKeys(menu.connectionId, menu.schema, menu.table)
   loadingNodes.value.add(key)
@@ -2308,6 +2417,65 @@ function openExportFromMenu(): void {
               <!-- metadata slot: none — the tree carries no counts -->
             </div>
 
+            <div
+              v-else-if="row.level === 'sections'"
+              role="group"
+              :aria-label="row.table"
+              :id="dataRowKey(row.level, row.key)"
+              :style="rowStyle(row, index)"
+              class="absolute flex items-center"
+              @mousedown.stop
+              @keydown.stop
+            >
+              <button
+                v-for="section in sections"
+                :key="section.key"
+                type="button"
+                :title="section.key !== 'fields' && row.state?.denied ? row.state.error : t(`structure.tabs.${section.key}`)"
+                :aria-label="t(`structure.tabs.${section.key}`)"
+                :aria-pressed="(row.state?.active ?? 'fields') === section.key"
+                :disabled="sectionDisabled(row.state, section.key)"
+                class="flex h-full min-w-0 max-w-6 flex-1 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-40 aria-pressed:bg-accent aria-pressed:text-primary"
+                @click="chooseSection(row, section.key)"
+              >
+                <component :is="section.icon" class="size-3.5" />
+              </button>
+            </div>
+            <div
+              v-else-if="row.level === 'status'"
+              :style="rowStyle(row, index)"
+              class="absolute flex items-center gap-1 pr-1 text-2xs text-muted-foreground"
+              role="status"
+            >
+              <template v-if="row.state.loading">
+                <Loader2 class="size-3 animate-spin" />{{ t('schemaTree.loading') }}
+              </template>
+              <template v-else>
+                <span class="truncate text-error-text" :title="row.state.error">{{ row.state.error }}</span>
+                <button
+                  v-if="!row.state.denied"
+                  type="button"
+                  class="shrink-0 cursor-pointer rounded text-muted-foreground hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+                  :title="t('tableMenu.refresh')"
+                  @mousedown.stop
+                  @keydown.stop
+                  @click="chooseSection(row.parent, row.state.active)"
+                ><RotateCw class="size-3.5" /></button>
+              </template>
+            </div>
+            <div
+              v-else-if="row.level === 'member'"
+              role="treeitem"
+              :id="dataRowKey(row.level, row.key)"
+              :aria-level="row.depth + 1"
+              :style="rowStyle(row, index)"
+              :aria-selected="isSelectedNode(row.level, row.key)"
+              class="absolute flex cursor-pointer items-center gap-1 rounded pr-1 aria-selected:bg-accent hover:bg-foreground/5"
+              @click="selectNode(row)"
+            >
+              <component :is="row.icon" class="size-3.5 shrink-0 text-muted-foreground" />
+              <span class="truncate" :title="row.name">{{ row.name }}</span>
+            </div>
             <!-- Column type and key membership are independent. -->
             <div
               v-else
