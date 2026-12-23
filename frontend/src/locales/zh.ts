@@ -105,6 +105,7 @@ export default {
     refresh: '刷新',
   },
   schemaMenu: {
+    close: '关闭数据库',
     copyName: '复制库名',
     refresh: '刷新',
   },
@@ -438,7 +439,7 @@ export default {
     database: '数据库',
     favorites: '收藏',
     recent: '最近访问',
-    queries: 'SQL 查询',
+    queries: 'SQL',
   },
   editorMenu: {
     runStatement: '运行此语句',

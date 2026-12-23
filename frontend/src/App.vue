@@ -201,6 +201,7 @@ onMounted(() => void relationsStore.loadEdges())
     <div class="flex min-h-0 flex-1">
       <NavigationRail
         :database-open="workspace.sidebarOpen"
+        @open-canvas="workspace.openCanvas()"
         @toggle-database="workspace.toggleSidebar()"
       />
       <aside

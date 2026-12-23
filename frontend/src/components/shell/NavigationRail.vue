@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { Database } from 'lucide-vue-next'
+import { Clock, Database, Network, SquareTerminal, Star } from 'lucide-vue-next'
 
 defineProps<{
   databaseOpen: boolean
@@ -8,6 +8,7 @@ defineProps<{
 
 const emit = defineEmits<{
   'toggle-database': []
+  'open-canvas': []
 }>()
 
 const { t } = useI18n()
@@ -33,6 +34,30 @@ const { t } = useI18n()
         class="absolute -left-0.5 h-4 w-0.5 bg-primary"
       />
       <Database class="size-4" />
+    </button>
+    <button
+      v-for="item in [
+        { icon: Star, label: 'rail.favorites' },
+        { icon: Clock, label: 'rail.recent' },
+        { icon: SquareTerminal, label: 'rail.queries' },
+      ]"
+      :key="item.label"
+      type="button"
+      disabled
+      :title="t(item.label)"
+      :aria-label="t(item.label)"
+      class="flex size-7 items-center justify-center text-muted-foreground opacity-50"
+    >
+      <component :is="item.icon" class="size-4" />
+    </button>
+    <button
+      type="button"
+      class="flex size-7 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:inset-ring focus-visible:inset-ring-ring"
+      :title="t('menuItems.view.relations')"
+      :aria-label="t('menuItems.view.relations')"
+      @click="emit('open-canvas')"
+    >
+      <Network class="size-4" />
     </button>
   </nav>
 </template>

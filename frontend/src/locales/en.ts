@@ -106,6 +106,7 @@ export default {
     refresh: 'Refresh',
   },
   schemaMenu: {
+    close: 'Close Database',
     copyName: 'Copy Schema Name',
     refresh: 'Refresh',
   },
@@ -441,7 +442,7 @@ export default {
     database: 'Database',
     favorites: 'Favorites',
     recent: 'Recent',
-    queries: 'SQL Queries',
+    queries: 'SQL',
   },
   editorMenu: {
     runStatement: 'Run Statement',

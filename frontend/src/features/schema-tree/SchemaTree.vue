@@ -21,6 +21,7 @@ import {
   Columns3,
   Link2,
   ListOrdered,
+  Star,
   ShieldCheck,
   Zap,
   Copy,
@@ -2654,6 +2655,12 @@ function openExportFromMenu(): void {
             {{ t('schemaMenu.refresh') }}
           </UiPopoverItem>
         </DropdownMenuItem>
+        <DropdownMenuItem as-child disabled>
+          <UiPopoverItem disabled>
+            <Unplug class="size-2.5 shrink-0" />
+            {{ t('schemaMenu.close') }}
+          </UiPopoverItem>
+        </DropdownMenuItem>
       </template>
       <template v-else-if="connectionMenu">
         <DropdownMenuItem
@@ -2749,6 +2756,12 @@ function openExportFromMenu(): void {
           <UiPopoverItem>
             <RotateCw class="size-2.5 shrink-0" />
             {{ t('tableMenu.refresh') }}
+          </UiPopoverItem>
+        </DropdownMenuItem>
+        <DropdownMenuItem as-child disabled>
+          <UiPopoverItem disabled>
+            <Star class="size-2.5 shrink-0" />
+            {{ t('rail.favorites') }}
           </UiPopoverItem>
         </DropdownMenuItem>
       </template>
