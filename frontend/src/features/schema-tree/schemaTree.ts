@@ -97,8 +97,8 @@ export function scrollForIndex(
   rowHeight: number,
   mode: ScrollMode,
   topInset = 0,
-  top = index * rowHeight,
 ): number {
+  const top = index * rowHeight
   if (mode === 'center') {
     return Math.max(0, top + rowHeight / 2 - viewportHeight / 2)
   }
@@ -108,8 +108,7 @@ export function scrollForIndex(
 }
 
 // --- sticky pinning ---
-// Match the three sticky node slots in the virtual tree. Group controls
-// contribute to row offsets but scroll away under their parent node.
+// Only the connection, schema and table pin. Categories at depth 2 scroll away.
 
 export interface PinModel {
   /** Row depths, as given. */
@@ -186,22 +185,19 @@ export function pinnedLayout(
   model: PinModel,
   rowHeight: number,
   viewTop: number,
-  offsets?: readonly number[],
-  rowAt?: (y: number) => number,
-  tableDepth = 2,
 ): PinLayout {
   const rows: PinnedRow[] = []
   if (model.depths.length === 0 || rowHeight <= 0) return { rows, bandHeight: 0 }
   for (let depth = 0; depth <= 2; depth++) {
     const slotTop = viewTop + depth * rowHeight
-    const rowAtSlot = rowAt ? rowAt(slotTop) : Math.floor(slotTop / rowHeight)
-    const index = ancestorAtDepth(model, rowAtSlot, depth === 2 ? tableDepth : depth)
+    const rowAtSlot = Math.floor(slotTop / rowHeight)
+    const index = ancestorAtDepth(model, rowAtSlot, depth === 2 ? 3 : depth)
     if (index === -1) continue
-    const natural = offsets?.[index] ?? index * rowHeight
+    const natural = index * rowHeight
     const end = model.nextShallow[index]
     // A collapsed table has no subtree to pin over.
     if (depth === 2 && end === index + 1) continue
-    const pushedTo = (offsets?.[end] ?? end * rowHeight) - rowHeight
+    const pushedTo = (end - 1) * rowHeight
     const top = Math.min(Math.max(natural, slotTop), pushedTo)
     rows.push({ index, top, stuck: top > natural })
   }
