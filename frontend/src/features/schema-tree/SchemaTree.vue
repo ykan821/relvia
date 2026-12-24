@@ -149,7 +149,18 @@ const expandedConnections = ref(new Set<string>())
 const expandedSchemas = ref(new Set<string>())
 const expandedTables = ref(new Set<string>())
 
-const category = ref(new Map<string, TableName['kind']>())
+const category = ref(new Map<string, Set<TableName['kind']>>())
+
+function expandedCategories(key: string): Set<TableName['kind']> {
+  const saved = category.value.get(key)
+  if (saved) return saved
+  const tables = catalog.tablesBySchema[key]
+  return new Set([tables?.length && tables.every((item) => item.kind === 'view') ? 'view' : 'table'])
+}
+
+function revealCategory(key: string, kind: TableName['kind']): void {
+  category.value.set(key, expandedCategories(key).add(kind))
+}
 const planned = [
   { icon: CodeXml, label: 'schemaTree.procedures' },
   { icon: SquareFunction, label: 'schemaTree.functions' },
@@ -171,7 +182,7 @@ const EXPANSION_STORAGE_KEY = 'schema-tree.expansion.v1'
 
 interface StoredExpansion {
   connections: { id: string }[]
-  schemas: { connectionId: string; schema: string; category: TableName['kind'] }[]
+  schemas: { connectionId: string; schema: string; category: TableName['kind'][] }[]
   tables: { connectionId: string; schema: string; table: string }[]
 }
 
@@ -202,7 +213,9 @@ function parseStoredExpansion(raw: string | null): StoredExpansion | null {
     schemas: stringEntries(candidate.schemas, ['connectionId', 'schema']).map((entry) => ({
       connectionId: entry.connectionId,
       schema: entry.schema,
-      category: (entry.category ?? candidate.category) === 'view' ? 'view' : 'table',
+      category: Array.isArray(entry.category)
+        ? entry.category.filter((kind) => kind === 'table' || kind === 'view')
+        : [(entry.category ?? candidate.category) === 'view' ? 'view' : 'table'],
     })),
     tables: stringEntries(candidate.tables, ['connectionId', 'schema', 'table']) as StoredExpansion['tables'],
   }
@@ -233,7 +246,7 @@ function persistExpansion(): void {
     connections: [...expandedConnections.value].map((id) => ({ id })),
     schemas: [...expandedSchemas.value].map((key) => {
       const { connectionId, rest } = splitKey(key)
-      return { connectionId, schema: rest, category: category.value.get(key) ?? 'table' }
+      return { connectionId, schema: rest, category: [...expandedCategories(key)] }
     }),
     tables: [...expandedTables.value].flatMap((key) => {
       const entry = tableEntryOf(key)
@@ -295,17 +308,23 @@ function sectionDisabled(state: SectionState | undefined, key: Section): boolean
   return key !== 'fields' && !state?.memberDetails?.[key].length
 }
 
-function chooseSection(row: Extract<TreeRow, { level: 'schema' }>, key: TableName['kind']): void
-function chooseSection(row: Extract<TreeRow, { level: 'sections' }>, key: Section): void
-function chooseSection(row: Extract<TreeRow, { level: 'schema' | 'sections' }>, key: TableName['kind'] | Section): void {
-  if (key === 'table' || key === 'view') {
-    if (row.level !== 'schema' || row.category === key || row.emptyCategory === key) return
-    anchorCollapsedBranch('schema', row.key)
-    category.value.set(row.key, key)
+function chooseSection(row: Extract<TreeRow, { level: 'category' }>): void {
+  if (!row.kind || row.disabled || queryActive.value) return
+  const key = schemaKey(row.connectionId, row.schema)
+  const opened = expandedCategories(key)
+  if (row.open) {
+    anchorCollapsedBranch(row.level, row.key)
+    opened.delete(row.kind)
   } else {
-    if (row.level !== 'sections' || !row.state || sectionDisabled(row.state, key)) return
-    row.state.active = key
+    opened.add(row.kind)
   }
+  category.value.set(key, opened)
+  selectNode(row)
+}
+
+function chooseMember(row: Extract<TreeRow, { level: 'sections' }>, key: Section): void {
+  if (!row.state || sectionDisabled(row.state, key)) return
+  row.state.active = key
   selectNode(row)
 }
 
@@ -397,6 +416,7 @@ type TreeLevel = TreeRow['level']
  *  "a.b" re-parses as table "a" + "b"), so reveal must never recover
  *  the path from the key. */
 type SelectedNode =
+  | { level: 'category'; key: string; connectionId: string; schema: string }
   | { level: 'member'; key: string; connectionId: string; schema: string; table: string }
   | { level: 'connection'; key: string }
   | { level: 'schema'; key: string; connectionId: string; schema: string }
@@ -572,7 +592,7 @@ async function revealSelected(): Promise<void> {
       const picked = catalog.tablesBySchema[
         schemaKey(selected.connectionId, selected.schema)
       ]?.find((table) => table.name === selected.table)
-      if (picked) category.value.set(schemaKey(selected.connectionId, selected.schema), picked.kind)
+      if (picked) revealCategory(schemaKey(selected.connectionId, selected.schema), picked.kind)
     }
   }
   await nextTick()
@@ -805,7 +825,8 @@ type TreeRow =
   | { level: 'status'; key: string; connectionId: string; schema: string; table: string; depth: number; state: SectionState }
   | { level: 'member'; key: string; connectionId: string; schema: string; table: string; depth: number; name: string; detail: () => string; icon: typeof ListOrdered }
   | { level: 'connection'; key: string; connectionId: string; depth: number; meta: ConnConfig }
-  | { level: 'schema'; key: string; connectionId: string; schema: string; depth: number; category?: TableName['kind']; emptyCategory?: TableName['kind'] }
+  | { level: 'schema'; key: string; connectionId: string; schema: string; depth: number }
+  | { level: 'category'; key: string; connectionId: string; schema: string; depth: number; kind?: TableName['kind']; label: string; icon: typeof LayoutGrid; open: boolean; disabled: boolean }
   | { level: 'table'; key: string; connectionId: string; schema: string; table: string; depth: number; meta: TableName }
   | { level: 'column'; key: string; connectionId: string; schema: string; table: string; depth: number; meta: ColumnMeta }
 
@@ -832,54 +853,66 @@ const visibleRows = computed<TreeRow[]>(() => {
       rows.push(header)
       if (!schemaRenderOpen(connection.id, schema.name)) continue
       const tables = visibleTables(connection.id, schema.name)
-      if (!queryActive.value && tables.length) {
-        const first = tables[0].kind
-        const both = tables.some((table) => table.kind !== first)
-        header.category = both ? (category.value.get(schemaRowKey) ?? 'table') : first
-        if (!both) header.emptyCategory = first === 'table' ? 'view' : 'table'
-      }
-      for (const table of tables) {
-        if (header.category && table.kind !== header.category) continue
-        const tableRowKey = tableKey(connection.id, schema.name, table.name)
+      const opened = expandedCategories(schemaRowKey)
+      for (const { kind, icon, label } of categories) {
+        const items = tables.filter((table) => table.kind === kind)
+        if (!items.length && queryActive.value) continue
+        const open = items.length > 0 && (queryActive.value || opened.has(kind))
         rows.push({
-          level: 'table',
-          key: tableRowKey,
-          connectionId: connection.id,
-          schema: schema.name,
-          table: table.name,
-          meta: table,
-          depth: 2,
+          ...header, level: 'category', key: JSON.stringify([schemaRowKey, kind]),
+          depth: 2, kind, icon, label, open, disabled: !items.length,
         })
-        // Columns are neither hits nor paths — they hide under a query
-        // and return with the expansion state on clear.
-        if (queryActive.value || !expandedTables.value.has(tableRowKey)) continue
-        const columns = columnsByTable.value[tableRowKey]
-        if (!columns) continue
-        if (table.kind === 'table' && connection.driver === 'mysql') {
-          const key = sectionKey(connection.id, schema.name, table.name)
-          const state = sectionsByTable.value.get(key)
-          const path = { connectionId: connection.id, schema: schema.name, table: table.name, depth: 3 }
-          rows.push({ ...path, level: 'sections', key, state })
-          // A failed group lookup does not invalidate the columns. Keep
-          // the status row in place during a retry so fields stay put.
-          if (state?.error) rows.push({ ...path, level: 'status', key, state })
-          if (state && state.active !== 'fields') {
-            const icon = sections.find((section) => section.key === state.active)!.icon
-            for (const { name, detail } of state.memberDetails?.[state.active] ?? []) {
-              rows.push({ ...path, level: 'member', key: JSON.stringify([key, state.active, name]), name, detail, icon })
-            }
-            continue
-          }
-        }
-        for (const column of columns) {
+        if (!open) continue
+        for (const table of items) {
+          const tableRowKey = tableKey(connection.id, schema.name, table.name)
           rows.push({
-            level: 'column',
-            key: columnKey(connection.id, schema.name, table.name, column.name),
+            level: 'table',
+            key: tableRowKey,
             connectionId: connection.id,
             schema: schema.name,
             table: table.name,
-            meta: column,
+            meta: table,
             depth: 3,
+          })
+          // Columns are neither hits nor paths — they hide under a query
+          // and return with the expansion state on clear.
+          if (queryActive.value || !expandedTables.value.has(tableRowKey)) continue
+          const columns = columnsByTable.value[tableRowKey]
+          if (!columns) continue
+          if (table.kind === 'table' && connection.driver === 'mysql') {
+            const key = sectionKey(connection.id, schema.name, table.name)
+            const state = sectionsByTable.value.get(key)
+            const path = { connectionId: connection.id, schema: schema.name, table: table.name, depth: 4 }
+            rows.push({ ...path, level: 'sections', key, state })
+            // A failed group lookup does not invalidate the columns. Keep
+            // the status row in place during a retry so fields stay put.
+            if (state?.error) rows.push({ ...path, level: 'status', key, state })
+            if (state && state.active !== 'fields') {
+              const icon = sections.find((section) => section.key === state.active)!.icon
+              for (const { name, detail } of state.memberDetails?.[state.active] ?? []) {
+                rows.push({ ...path, level: 'member', key: JSON.stringify([key, state.active, name]), name, detail, icon })
+              }
+              continue
+            }
+          }
+          for (const column of columns) {
+            rows.push({
+              level: 'column',
+              key: columnKey(connection.id, schema.name, table.name, column.name),
+              connectionId: connection.id,
+              schema: schema.name,
+              table: table.name,
+              meta: column,
+              depth: 4,
+            })
+          }
+        }
+      }
+      if (!queryActive.value && connection.driver === 'mysql') {
+        for (const { label, icon } of planned) {
+          rows.push({
+            ...header, level: 'category', key: JSON.stringify([schemaRowKey, label]),
+            depth: 2, icon, label, open: false, disabled: true,
           })
         }
       }
@@ -900,8 +933,7 @@ const padTopPx = computed(() => PAD_TOP_REM * rootFontSizePx.value)
 const offsets = computed(() => {
   const tops = [0]
   for (const row of visibleRows.value) {
-    let height = row.level === 'sections' ? SECTION_HEIGHT_REM : ROW_HEIGHT_REM
-    if (row.level === 'schema' && row.category) height += SECTION_HEIGHT_REM
+    const height = row.level === 'sections' ? SECTION_HEIGHT_REM : ROW_HEIGHT_REM
     tops.push(tops[tops.length - 1] + height * rootFontSizePx.value)
   }
   return tops
@@ -974,7 +1006,7 @@ const windowRange = computed<{ start: number; end: number }>((prev) => {
 const pinModel = computed(() => buildPinModel(visibleRows.value.map((row) => row.depth)))
 
 const pinLayout = computed(() =>
-  pinnedLayout(pinModel.value, rowHeightPx.value, scrollTopPx.value - padTopPx.value, offsets.value, rowAt),
+  pinnedLayout(pinModel.value, rowHeightPx.value, scrollTopPx.value - padTopPx.value, offsets.value, rowAt, 3),
 )
 
 interface PinEntry {
@@ -1032,7 +1064,6 @@ watch(mountedRows, (rows) => {
     const parent = focused.closest('[role="group"], [role="status"]')
     if (parent &&
         !rows.some(({ row }) => {
-          if (row.level === 'schema') return row.category && parent.id === dataRowKey('schema', row.key) + '-categories'
           return dataRowKey(row.level, row.key) === parent.id
         })) {
       treeScroll.value.focus({ preventScroll: true })
@@ -1060,14 +1091,14 @@ function pinWrapperStyle(row: TreeRow, index: number): Record<string, string> {
     left: 'var(--row-indent)',
     right: '0',
     height: `${offsets.value[end] - offsets.value[index]}px`,
-    zIndex: String(3 - row.depth),
+    zIndex: String(4 - row.depth),
   }
 }
 
 /** Only node rows occupy sticky slots. Both strips scroll with the list. */
 function stickyRowStyle(row: TreeRow): Record<string, string> {
   return {
-    top: `${row.depth * rowHeightPx.value}px`,
+    top: `${Math.min(row.depth, 2) * rowHeightPx.value}px`,
     height: `${rowHeightPx.value}px`,
   }
 }
@@ -1077,7 +1108,7 @@ function stickyRowStyle(row: TreeRow): Record<string, string> {
 function rowStyle(index: number): Record<string, string> {
   return {
     top: `${offsets.value[index]}px`,
-    '--row-indent': 'calc(2 * var(--tree-indent) + 1.5rem)',
+    '--row-indent': `calc(${visibleRows.value[index].depth} * var(--tree-indent))`,
     left: 'var(--row-indent)',
     right: '0',
     height: `${offsets.value[index + 1] - offsets.value[index]}px`,
@@ -1114,7 +1145,7 @@ onBeforeUnmount(() => heightObserver?.disconnect())
 // count as results and participate in keyboard navigation.
 const walkRows = computed<TreeRow[]>(() => {
   const pattern = namePattern.value
-  if (!pattern) return visibleRows.value.filter((row) => row.level !== 'sections' && row.level !== 'status')
+  if (!pattern) return visibleRows.value.filter((row) => row.level !== 'sections' && row.level !== 'status' && !(row.level === 'category' && row.disabled))
   return visibleRows.value.filter((row) => {
     if (!connectionHasHits(row.connectionId)) return false
     return row.level === 'table' || (row.level === 'schema' && pattern.test(row.schema))
@@ -1383,7 +1414,7 @@ function openTableFromTree(
   if (queryActive.value) {
     selectNode({ level: 'table', key: tableKey(connectionId, schemaName, tableName), connectionId, schema: schemaName, table: tableName })
     const match = tablesOf(connectionId, schemaName).find((item) => item.name === tableName)
-    if (match) category.value.set(schemaKey(connectionId, schemaName), match.kind)
+    if (match) revealCategory(schemaKey(connectionId, schemaName), match.kind)
   }
   query.value = ''
   workspace.openTable(connectionId, schemaName, tableName)
@@ -1657,7 +1688,6 @@ function anchorCollapsedBranch(level: TreeLevel, key: string): void {
   }
   const removed = Math.max(0, (pinModel.value.nextShallow[index] ?? index + 1) - (index + 1))
   if (removed === 0) return
-  // Folding a schema removes its category strip along with its descendants.
   const removedHeight = offsets.value[index + 1 + removed] - offsets.value[index] - rowHeightPx.value
   const nextNaturalHeight = contentHeightPx.value - removedHeight + 2 * padTopPx.value
   collapseTailPx.value = collapseTailHeight(
@@ -1768,7 +1798,7 @@ async function revealTable(connectionId: string, schemaName: string, tableName: 
   const target = catalog.tablesBySchema[schemaKey(connectionId, schemaName)]?.find(
     (table) => table.name === tableName,
   )
-  if (target) category.value.set(schemaKey(connectionId, schemaName), target.kind)
+  if (target) revealCategory(schemaKey(connectionId, schemaName), target.kind)
   await nextTick()
   revealRow('table', tableKey(connectionId, schemaName, tableName), 'center')
 }
@@ -1797,7 +1827,7 @@ async function restoreExpansion(): Promise<void> {
   for (const entry of schemas) {
     const key = schemaKey(entry.connectionId, entry.schema)
     expandedSchemas.value.add(key)
-    category.value.set(key, entry.category)
+    category.value.set(key, new Set(entry.category))
   }
   for (const { connectionId, schema, table } of tables) {
     expandedTables.value.add(tableKey(connectionId, schema, table))
@@ -2395,49 +2425,27 @@ function openExportFromMenu(): void {
                   >{{ part.text }}</span>
                 </span>
               </div>
-              <div
-                v-if="row.category"
-                :id="dataRowKey('schema', row.key) + '-categories'"
-                role="group"
-                :aria-label="row.schema"
-                :style="{ height: SECTION_HEIGHT_REM + 'rem', background: 'var(--tree-surface)' }"
-                class="pointer-events-auto relative flex items-center pb-2 pl-[calc(var(--tree-indent)+1.125rem)] before:pointer-events-none before:absolute before:left-[calc(var(--tree-indent)+0.75rem)] before:right-0 before:top-0.5 before:bottom-1.5 before:border-b before:border-l before:border-l-border before:border-b-foreground/15"
-                @mousedown.stop
-                @focusin="selectNode(row)"
-                @keydown.enter.stop
-                @keydown.space.stop
-                @keydown.esc.stop="treeScroll?.focus()"
-                @keydown.down="treeScroll?.focus()"
-                @keydown.up="treeScroll?.focus()"
-              >
-                <UiScrollStrip :active="row.category">
-                  <button
-                    v-for="item in categories"
-                    :key="item.kind"
-                    type="button"
-                    :title="t(item.label)"
-                    :aria-label="t(item.label)"
-                    :aria-pressed="row.category === item.kind"
-                    :tabindex="row.category === item.kind ? 0 : -1"
-                    :disabled="row.emptyCategory === item.kind"
-                    class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-40 aria-pressed:bg-(--active-tint) aria-pressed:text-(--label-accent)"
-                    @click="chooseSection(row, item.kind)"
-                  >
-                    <component :is="item.icon" class="size-4" />
-                  </button>
-                  <button
-                    v-for="item in planned"
-                    :key="item.label"
-                    type="button"
-                    disabled
-                    :title="t(item.label) + ' · ' + t('editorMenu.planned')"
-                    :aria-label="t(item.label)"
-                    class="flex size-6 shrink-0 items-center justify-center text-muted-foreground opacity-40"
-                  >
-                    <component :is="item.icon" class="size-4" />
-                  </button>
-                </UiScrollStrip>
-              </div>
+            </div>
+
+            <div
+              v-else-if="row.level === 'category'"
+              :id="dataRowKey(row.level, row.key)"
+              role="treeitem"
+              :aria-level="row.depth + 1"
+              :aria-expanded="row.disabled ? undefined : row.open"
+              :aria-disabled="row.disabled"
+              :aria-selected="isSelectedNode(row.level, row.key)"
+              :title="row.kind ? t(row.label) : t(row.label) + ' · ' + t('editorMenu.planned')"
+              :style="rowStyle(index)"
+              class="absolute flex items-center gap-1 px-0.5 text-left text-muted-foreground"
+              :class="row.disabled ? 'opacity-50' : queryActive ? '' : 'cursor-pointer hover:bg-foreground/5'"
+              @click="chooseSection(row)"
+            >
+              <span class="flex size-4 shrink-0 items-center justify-center">
+                <ChevronRight v-if="!row.disabled" class="size-3" :class="{ 'rotate-90': row.open }" />
+              </span>
+              <component :is="row.icon" class="size-4 shrink-0" />
+              <span class="truncate">{{ t(row.label) }}</span>
             </div>
 
             <!-- table row -->
@@ -2543,7 +2551,7 @@ function openExportFromMenu(): void {
                   :tabindex="(row.state?.active ?? 'fields') === section.key ? 0 : -1"
                   :disabled="sectionDisabled(row.state, section.key)"
                   class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-40 aria-pressed:bg-accent aria-pressed:text-primary"
-                  @click="chooseSection(row, section.key)"
+                  @click="chooseMember(row, section.key)"
                 >
                   <component
                     :is="section.icon"

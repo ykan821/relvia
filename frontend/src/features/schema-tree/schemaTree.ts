@@ -188,13 +188,14 @@ export function pinnedLayout(
   viewTop: number,
   offsets?: readonly number[],
   rowAt?: (y: number) => number,
+  tableDepth = 2,
 ): PinLayout {
   const rows: PinnedRow[] = []
   if (model.depths.length === 0 || rowHeight <= 0) return { rows, bandHeight: 0 }
   for (let depth = 0; depth <= 2; depth++) {
     const slotTop = viewTop + depth * rowHeight
     const rowAtSlot = rowAt ? rowAt(slotTop) : Math.floor(slotTop / rowHeight)
-    const index = ancestorAtDepth(model, rowAtSlot, depth)
+    const index = ancestorAtDepth(model, rowAtSlot, depth === 2 ? tableDepth : depth)
     if (index === -1) continue
     const natural = offsets?.[index] ?? index * rowHeight
     const end = model.nextShallow[index]
