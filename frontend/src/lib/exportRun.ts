@@ -6,7 +6,7 @@
  */
 import { uuid } from '@/lib/id'
 import type { QueryLease } from '@/lib/queryLease'
-import { exportRows, type ExportWireOptions } from '@/api/query'
+import { exportRows, type ExportWireOptions, type FilterNode, type SortTerm } from '@/api/query'
 import { type CsvOptions, type ExportFormat, type JsonOptions, type SqlOptions, type XlsxOptions } from '@/lib/exportData'
 
 /** The full match set of one target. */
@@ -15,7 +15,8 @@ export interface ExportTarget {
   schema: string
   table: string
   where?: string
-  order?: { column: string; dir: 'asc' | 'desc' }[]
+  filter?: FilterNode
+  order?: SortTerm[]
   filename: string
 }
 
@@ -91,7 +92,7 @@ export async function exportToPath(
       conn_id: target.conn_id,
       schema: target.schema,
       table: target.table,
-      where: target.where,
+      ...(target.filter ? { filter: target.filter } : { where: target.where }),
       order: target.order,
       format,
       path: target.path ?? '',

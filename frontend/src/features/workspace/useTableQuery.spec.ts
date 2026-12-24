@@ -151,6 +151,21 @@ describe('useTableQuery paging', () => {
     expect(query.hasNext.value).toBe(false) // a short page is the end
   })
 
+  it('keeps the current page boundaries after an edit to the page size preference', async () => {
+    const settings = useSettingsStore()
+    settings.setPageSize(200)
+    mockedExec.mockResolvedValue(page(Array.from({ length: 200 }, (_, i) => ['a', i])))
+    const query = useTableQuery(() => ({ connectionId: 'c', schema: 's', table: 't' }))
+    await query.load()
+    settings.setPageSize(1000)
+    expect(query.hasNext.value).toBe(true)
+    query.gotoPage(2)
+    await settled()
+    expect(mockedExec.mock.lastCall?.[0].page).toEqual({ offset: 200, limit: 200 })
+    await query.load()
+    expect(mockedExec.mock.lastCall?.[0].page).toEqual({ offset: 0, limit: 1000 })
+  })
+
   it('a page flip keeps the scroll (no requery); a refresh keeps it too', async () => {
     mockedExec.mockResolvedValueOnce(page([['a', 1], ['b', 2]]))
     mockedExec.mockResolvedValueOnce(page([['c', 3]]))
@@ -336,6 +351,54 @@ describe('useTableQuery cancellation', () => {
     setActivePinia(createPinia())
   })
 
+  it('keeps the last successful scope after a failed replacement, including composite keys', async () => {
+    const query = useTableQuery(() => ({
+      connectionId: 'c', schema: 's', table: 't', primaryKeys: ['part', 'id'],
+    }))
+    const filter = { kind: 'is_null', column: 'name', negate: false } as const
+    const order = [{ column: 'part', dir: 'desc' as const }]
+    const applied = vi.fn()
+    mockedExec.mockResolvedValue(page([['a', 1]]))
+    await query.load({ filter, order })
+    query.gotoPage(2)
+    await settled()
+    mockedExec.mockRejectedValueOnce(new Error('denied'))
+    await query.load({ where: 'id = 2' }, applied)
+    expect(query.result.value?.rows).toEqual([['a', 1]])
+    expect(query.page.value).toBe(2)
+    expect(applied).not.toHaveBeenCalled()
+    expect(query.successful.value?.where).toBeUndefined()
+    await query.refresh()
+    expect(mockedExec.mock.lastCall?.[0]).toMatchObject({
+      filter,
+      order: [...order, { column: 'id', dir: 'desc' }],
+      page: { offset: 1000 },
+    })
+  })
+
+  it('retries the failed request without changing the displayed page in advance', async () => {
+    const query = useTableQuery(() => ({ connectionId: 'c', schema: 's', table: 't' }))
+    mockedExec.mockResolvedValue(page([['a', 1]]))
+    await query.load({ where: 'id > 0' })
+    mockedExec.mockRejectedValueOnce(new Error('timeout'))
+    query.gotoPage(3)
+    await settled()
+    expect(query.page.value).toBe(1)
+    query.retry()
+    await settled()
+    expect(query.page.value).toBe(3)
+    expect(mockedExec.mock.lastCall?.[0]).toMatchObject({ where: 'id > 0', page: { offset: 2000 } })
+  })
+
+  it('does not offer pre-write rows for editing when the committed change cannot be reloaded', async () => {
+    const query = useTableQuery(() => ({ connectionId: 'c', schema: 's', table: 't' }))
+    mockedExec.mockResolvedValueOnce(page([['a', 1]])).mockRejectedValueOnce(new Error('timeout'))
+    await query.load()
+    await query.refresh(true)
+    expect(query.result.value).toBeNull()
+    expect(query.successful.value).toBeUndefined()
+  })
+
   it('a stop in a past leg leaves the next leg cancellable', async () => {
     let rejectLoad!: (reason?: unknown) => void
     const loadHeld = new Promise<QueryResult>((_resolve, reject) => (rejectLoad = reject))
@@ -356,6 +419,8 @@ describe('useTableQuery cancellation', () => {
     expect(query.cancelled.value).toBe(true)
     expect(mockedCancel).toHaveBeenCalledTimes(1)
 
+    mockedExec.mockResolvedValueOnce(page([['a', 1]]))
+    await query.load()
     // The last-page load is a normal leg now (one request through
     // run()) — the past Stop must not consume this leg's Stop.
     let rejectLast!: (reason?: unknown) => void

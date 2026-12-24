@@ -105,7 +105,8 @@ const {
   elapsedMs,
   pageEpoch,
   scrollEpoch,
-  effectiveOrder,
+  retry,
+  successful,
   load,
   gotoPage,
   gotoLastPage,
@@ -119,7 +120,7 @@ const {
   table: props.tab.table,
   where: whereText.value,
   order: orderTerms.value.length > 0 ? orderTerms.value : undefined,
-  primaryKey: primaryKey.value,
+  primaryKeys: primaryKeys.value,
 }))
 
 /** The busy overlay waits out the grace window — a fast page swap or
@@ -565,7 +566,7 @@ async function doApply(): Promise<void> {
   if (!applied) return
   applyingRefresh.value = true
   try {
-    await refresh()
+    await refresh(true)
   } finally {
     edit.reset()
     applyingRefresh.value = false
@@ -955,14 +956,11 @@ const {
 // filter/order snapshot is taken at open time — tab edits under an
 // open window never drift into its run. ---
 const exportWizard = ref(false)
-const exportSnapshot = ref<{ where?: string; order?: { column: string; dir: 'asc' | 'desc' }[] }>(
-  {},
-)
+const exportSnapshot = ref<Pick<import('@/api/query').QueryParams, 'where' | 'filter' | 'order'>>({})
 function openExportWizard(): void {
-  exportSnapshot.value = {
-    where: whereText.value || undefined,
-    order: effectiveOrder(),
-  }
+  if (!successful.value || loading.value) return
+  const { where, filter, order } = successful.value
+  exportSnapshot.value = { where, filter, order }
   exportWizard.value = true
 }
 
@@ -1351,7 +1349,7 @@ onMounted(async () => {
           variant="ghost"
           size="sm"
           class="h-(--chrome-control)"
-          :disabled="loading"
+          :disabled="loading || !successful"
           :title="t('export.menuTitle')"
           :aria-label="t('export.menuTitle')"
           @click="openExportWizard"
@@ -1387,6 +1385,11 @@ onMounted(async () => {
       />
 
       <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" @keydown="onGridAreaKeydown">
+        <div v-if="result && (error || cancelled)" role="status" class="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1 text-xs">
+          <TriangleAlert v-if="error" class="size-3 shrink-0 text-error" />
+          <span class="min-w-0 flex-1 truncate" :title="error || t('workspace.cancelled')">{{ error || t('workspace.cancelled') }}</span>
+          <UiButton size="sm" @click="guardReload(retry)">{{ t('workspace.retry') }}</UiButton>
+        </div>
         <!-- find-in-results bar: docks above the grid while open (the
              prototype findbar's form) — transient chrome that takes a
              chrome row; Esc hands the keyboard back to the grid -->
@@ -1430,7 +1433,7 @@ onMounted(async () => {
           v-else-if="cancelled"
           :message="t('workspace.cancelled')"
           :action-label="t('workspace.retry')"
-          @action="guardReload(refresh)"
+          @action="guardReload(retry)"
         />
         <!-- query failed: the grid's "why is there no content" state -->
         <UiStateBlock
@@ -1440,7 +1443,7 @@ onMounted(async () => {
           tone="error"
           mono
           :action-label="t('workspace.retry')"
-          @action="guardReload(refresh)"
+          @action="guardReload(retry)"
         />
       </div>
     </div>
@@ -1774,6 +1777,7 @@ onMounted(async () => {
       :schema="tab.schema"
       :table="tab.table"
       :where="exportSnapshot.where"
+      :filter="exportSnapshot.filter"
       :order="exportSnapshot.order"
       :tab-id="tab.id"
       @close="exportWizard = false"

@@ -41,6 +41,14 @@ describe('export wire options', () => {
     exportRowsMock.mockClear()
   })
 
+  it('exports the structured filter with the complete order of the table result', async () => {
+    const filter = { kind: 'is_null', column: 'channel', negate: false } as const
+    const order = [{ column: 'id', dir: 'asc' as const }]
+    await exportToPath(lease, { conn_id: 'c', schema: 's', table: 't', filter, order }, 'xlsx')
+    expect(exportRowsMock.mock.calls[0][0]).toMatchObject({ filter, order })
+    expect(exportRowsMock.mock.calls[0][0].where).toBeUndefined()
+  })
+
   it('the xlsx axis sends only the non-default cell typing', async () => {
     await runExport('xlsx', { xlsx: { cellType: 'text' } })
     expect(exportRowsMock.mock.calls[0][0].options).toEqual({ cell_type: 'text' })

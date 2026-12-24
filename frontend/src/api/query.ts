@@ -82,6 +82,11 @@ export interface BetweenFilter {
 
 export type FilterNode = LogicalFilter | CompareFilter | IsNullFilter | BetweenFilter
 
+export interface SortTerm {
+  column: string
+  dir: 'asc' | 'desc'
+}
+
 export interface QueryParams {
   conn_id: string
   schema: string
@@ -91,7 +96,7 @@ export interface QueryParams {
   /** Raw WHERE text, spliced verbatim server-side. */
   where?: string
   filter?: FilterNode
-  order?: { column: string; dir: 'asc' | 'desc' }[]
+  order?: SortTerm[]
   /** Keyset position: continues after the last delivered row. */
   cursor?: Cursor
   page: Page
@@ -240,7 +245,8 @@ export interface ExportParams {
   schema: string
   table: string
   where?: string
-  order?: { column: string; dir: 'asc' | 'desc' }[]
+  filter?: FilterNode
+  order?: SortTerm[]
   format: 'csv' | 'json' | 'xlsx' | 'sql'
   /** Target path from the desktop save dialog; empty in the browser
    *  channel — the server writes its own temp file instead. */

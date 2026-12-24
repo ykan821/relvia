@@ -26,7 +26,7 @@ import type { SegmentedOption } from '@/components/ui/UiSegmented.vue'
 import type { ReadoutEntry } from '@/lib/readout'
 import UiWindow from '@/components/ui/UiWindow.vue'
 import { RpcError, isDesktop } from '@/api/rpc'
-import { cancelQuery, exportProgress } from '@/api/query'
+import { cancelQuery, exportProgress, type FilterNode, type SortTerm } from '@/api/query'
 import { documentsDir } from '@/api/system'
 import { errorMessage } from '@/lib/errors'
 import { uuid } from '@/lib/id'
@@ -52,7 +52,9 @@ const props = defineProps<{
    *  run never reach here. Absent on the tree host — the whole table
    *  exports. */
   where?: string
-  order?: { column: string; dir: 'asc' | 'desc' }[]
+  filter?: FilterNode
+  order?: SortTerm[]
+  scope?: string
   /** The host tab's id; absent on the tree host. */
   tabId?: string
 }>()
@@ -356,24 +358,17 @@ async function run(): Promise<void> {
   try {
     const outcome = await exportToPath(
       lease,
-      desktop
-        ? {
-            conn_id: props.connectionId,
-            schema: props.schema,
-            table: props.table,
-            where: props.where,
-            order: props.order,
-            path: assemblePath(targetDir, fileName.value),
-          }
-        : {
-            conn_id: props.connectionId,
-            schema: props.schema,
-            table: props.table,
-            where: props.where,
-            order: props.order,
-            path: '',
-            filename: fileName.value,
-          },
+      {
+        conn_id: props.connectionId,
+        schema: props.schema,
+        table: props.table,
+        where: props.where,
+        filter: props.filter,
+        order: props.order,
+        ...(desktop
+          ? { path: assemblePath(targetDir, fileName.value) }
+          : { path: '', filename: fileName.value }),
+      },
       format.value,
       encodingOptions(),
       { exportId: exportId.value },
@@ -425,6 +420,7 @@ async function stop(): Promise<void> {
          readout and footer never move. Rows that can outgrow the
          frame truncate or scroll inside it. -->
     <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+      <p v-if="scope" class="max-h-24 shrink-0 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">{{ scope }}</p>
       <div class="flex shrink-0 flex-col gap-1">
         <p class="text-3xs font-semibold uppercase tracking-wide text-muted-foreground/60">
           {{ t('export.format') }}
