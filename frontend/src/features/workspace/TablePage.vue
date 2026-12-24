@@ -23,6 +23,7 @@ import {
   PinOff,
   Play,
   Plus,
+  RefreshCw,
   SquarePen,
   Trash2,
   TriangleAlert,
@@ -64,13 +65,17 @@ import { fetchColumns, type ColumnMeta } from '@/api/metadata'
 import { useWorkspaceStore, type PreviewCell, type TableTab as TableTabInfo } from '@/stores/workspace'
 import { useSettingsStore } from '@/stores/settings'
 import ColumnPanel from './ColumnPanel.vue'
-import FilterBar from './FilterBar.vue'
+import FilterBar from './TableFilters.vue'
+import { useTableFilters } from './useTableFilters'
+import { parseTableSql } from './tableSql'
+import type { QueryParams, SortTerm } from '@/api/query'
 import ForeignKeyRowsWindow from './ForeignKeyRowsWindow.vue'
 import { useEndpointJump } from './useEndpointJump'
 import { showPlannedNotice } from '@/lib/plannedNotice'
 import { delayedTrue } from '@/lib/delayedTrue'
 import ExportWindow from '@/components/export/ExportWindow.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiIconButton from '@/components/ui/UiIconButton.vue'
 import UiVerbBar from '@/components/ui/UiVerbBar.vue'
 import type { ReadoutEntry } from '@/lib/readout'
 import type { EditSessionContract } from '@/components/ui/verbBar'
@@ -87,15 +92,26 @@ const workspace = useWorkspaceStore()
 const settings = useSettingsStore()
 
 const columnsMeta = ref<ColumnMeta[]>([])
-const primaryKey = ref<string | undefined>(undefined)
-/** Every primary-key member — a composite key edits like a single one
- *  (the wire takes key-value lists per row); the single name keeps
- *  serving the keyset seek. */
 const primaryKeys = computed(() =>
   columnsMeta.value.filter((column) => column.is_primary).map((column) => column.name),
 )
+const primaryKey = computed(() => primaryKeys.value[0])
 const whereText = ref('')
 const orderTerms = ref<{ column: string; dir: 'asc' | 'desc' }[]>([])
+const filters = useTableFilters(columnsMeta, whereText, orderTerms)
+const { applied, pending, current, fieldNames, appliedFields } = filters
+const metadataReady = ref(false)
+const heading = computed(() => props.tab.schema + '.' + props.tab.table)
+const resultSummary = computed(() => {
+  const value = applied.value
+  if (!value || !successful.value) return t('filter.noResult')
+  const condition = filters.summary(value)
+  const label = value.mode === 'visual' ? t('filter.visual') : t('filter.sql')
+  const noFilter = !successful.value.filter && !successful.value.where
+  return [label, noFilter && t('filter.noFilter'), condition].filter(Boolean).join(' · ')
+})
+const validation = ref('')
+watch(current, () => { validation.value = '' }, { flush: 'sync' })
 
 const {
   result,
@@ -118,8 +134,6 @@ const {
   connectionId: props.tab.connectionId,
   schema: props.tab.schema,
   table: props.tab.table,
-  where: whereText.value,
-  order: orderTerms.value.length > 0 ? orderTerms.value : undefined,
   primaryKeys: primaryKeys.value,
 }))
 
@@ -129,7 +143,6 @@ const {
  *  one load request (the server's last-page mode), so loading owns
  *  its whole wait like any other flip. */
 const loadingPaint = delayedTrue(loading, 250)
-const stopPaint = loadingPaint
 const {
   fkColumns,
   jumpTargets,
@@ -538,6 +551,18 @@ function confirmApply(): void {
 // applying→loading flicker in between.
 const applyingRefresh = ref(false)
 const applyBusy = computed(() => edit.applying.value || applyingRefresh.value)
+// Lock immediately. Only show query feedback once the overlay is visible.
+// The refresh after a write belongs to the apply overlay for its entire lifetime.
+const stopPaint = computed(() => loadingPaint.value && !applyBusy.value)
+const loadingGrace = computed(() => loading.value && !loadingPaint.value && !applyBusy.value)
+
+function queryButton(unavailable = false) {
+  const disabled = unavailable || applyBusy.value
+  return {
+    disabled: disabled || loading.value,
+    class: { 'loading-grace': !disabled && loadingGrace.value },
+  }
+}
 
 // --- the edit verb bar's contract: the page's query locks merge into
 //     the gates; apply keeps the bulk-scale confirm ---
@@ -561,7 +586,7 @@ async function doApply(): Promise<void> {
   // values never flash back to the originals in between). The refetch
   // is flagged so its epoch bump skips the drop notice: committed
   // work is not a loss.
-  if (applyBusy.value) return // a second click must not replay the batch
+  if (loading.value || applyBusy.value) return
   const applied = await edit.apply()
   if (!applied) return
   applyingRefresh.value = true
@@ -588,46 +613,35 @@ watch(
   },
 )
 
-// A reload replaces the rows and drops the row-indexed edits channel
-// (cell edits and deletes would point into the new set); insert rows
-// are id-addressed and survive it. User-initiated reloads confirm the
-// loss first; the jump-injection path reloads directly — its intent is
-// explicit — and the epoch watcher below still drops and notices.
-const reloadGuard = ref<(() => void) | null>(null)
+// Confirmation is shared by queries, pagination, quick sorts and relation jumps.
+// Inserts have independent identities and survive a reload.
+const reloadGuard = ref<{ action: () => void; warning: string } | null>(null)
+const lostEdits = computed(() => edit.pending.value.rows - edit.pending.value.inserted)
 
-function guardReload(action: () => void): void {
-  // The apply transaction owns the tab: a reload in flight would
-  // supersede its trailing refetch and strand the buffer clear.
-  if (applyBusy.value) return
-  // Only the edits channel loses work on a reload (insert rows are
-  // id-addressed and survive) — a lone staged insert needs no guard.
-  if (edit.pending.value.rows - edit.pending.value.inserted === 0) {
-    action()
-    return
-  }
-  reloadGuard.value = action
+function guardReload(action: () => void, warning = ''): void {
+  if (loading.value || applyBusy.value || reloadGuard.value) return
+  if (!lostEdits.value && !warning) action()
+  else reloadGuard.value = { action, warning }
 }
 
 function proceedReload(): void {
-  const action = reloadGuard.value
+  const job = reloadGuard.value
   reloadGuard.value = null
-  // The same drop the epoch watcher performs: insert rows survive the
-  // reload, the row-numbered edits channel does not.
-  droppedRows.value = edit.dropEdits()
-  action?.()
+  if (!job || applyBusy.value) return
+  if (lostEdits.value) droppedRows.value = edit.dropEdits()
+  job.action()
 }
 
-/** Commit the WHERE text and re-run from the top. */
-function onFilterRun(text: string): void {
-  guardReload(() => {
-    whereText.value = text
-    load()
-  })
+function onFilterRun(quickOrder?: SortTerm[], warning = ''): void {
+  if (applyBusy.value || !metadataReady.value) return
+  const { scope, issue, accept } = filters.prepare(quickOrder)
+  validation.value = issue ? t(issue.key, { position: issue.position }) : ''
+  if (issue) return
+  guardReload(() => void load(scope, accept), warning)
 }
 
-// The run button lives beside the field in the query strip and drives
-// the filter bar's internal draft through its exposed handle.
-const filterBarEl = ref<InstanceType<typeof FilterBar> | null>(null)
+const filterBarEl = useTemplateRef('filterBarEl')
+
 
 // Tab-strip mirror: this tab's busy/dirty status lives in the store so
 // the strip can signal it while another tab is active.
@@ -690,6 +704,7 @@ watch(
   (request) => {
     if (!request || request.tabId !== props.tab.id) return
     workspace.previewEdit = null
+    if (loading.value || applyBusy.value) return
     if (request.origin === 'insert') {
       const id = edit.inserts.value[request.row - pageRowCount.value]?.id
       if (id) stageInsertText(edit, result.value?.columns ?? [], id, request.column, request.text)
@@ -699,40 +714,54 @@ watch(
   },
 )
 
-// Jump injection: another tab set this tab's filter — adopt it as the
-// WHERE text and run (the bar is controlled, writing state is the
-// whole mechanism).
-watch(
-  () => workspace.tabFilters[props.tab.id],
-  (injected) => {
-    if (!injected) return
-    workspace.clearTabFilter(props.tab.id)
-    whereText.value = injected
-    load()
-  },
-  { immediate: true },
-)
+function consumeJump(): boolean {
+  const text = workspace.tabFilters[props.tab.id]
+  if (!text || !metadataReady.value || loading.value || applyBusy.value || reloadGuard.value) return false
+  workspace.clearTabFilter(props.tab.id)
+  const previous = filters.summary(filters.sql.value)
+  // Reject an invalid jump before asking to discard edits or replace the SQL draft.
+  if (previous || lostEdits.value) {
+    const { error } = parseTableSql(text, columnsMeta.value)
+    if (error) {
+      validation.value = t(error.key, { position: error.position }) + ' · ' + text
+      return true
+    }
+  }
+  const warning = previous
+    ? [heading.value, t('filter.replaceSql'), previous, '→ ' + text].join('\n')
+    : ''
+  guardReload(() => {
+    filters.inject(text)
+    onFilterRun()
+  }, warning)
+  return true
+}
 
-// Header sort: explicit directions from the header arrows and the
-// header menu; one column at a time, every change re-runs from the top.
-const sort = computed(() => {
-  const first = orderTerms.value[0]
-  return first ? { column: first.column, dir: first.dir } : null
+watch([() => workspace.tabFilters[props.tab.id], loading, applyBusy, reloadGuard], () => {
+  if (metadataReady.value) consumeJump()
 })
 
-function onSortToggle(column: string, dir: 'asc' | 'desc'): void {
-  guardReload(() => {
-    orderTerms.value = [{ column, dir }]
-    load()
-  })
+const sortTerms = computed(() => applied.value?.order ?? [])
+const sort = computed(() => sortTerms.value[0] ?? null)
+
+function quickSort(next: SortTerm[], replace = false): void {
+  if (!applied.value || !successful.value || loading.value) return
+  const crossMode = applied.value.mode !== filters.mode.value
+  const warning = replace || crossMode
+    ? [replace ? t('filter.replaceSort') : t('filter.runSort'), resultSummary.value,
+        '→ ' + (next.map(term => term.column + ' ' + term.dir.toUpperCase()).join(', ') || t('headerMenu.sortNone'))].join('\n')
+    : ''
+  onFilterRun(next, warning)
 }
 
-function clearSort(): void {
-  guardReload(() => {
-    orderTerms.value = []
-    load()
-  })
+function onSortToggle(column: string, dir: 'asc' | 'desc'): void {
+  quickSort([{ column, dir }], sortTerms.value.length > 1)
 }
+
+function clearSort(column: string): void {
+  if (sortDirOf(column)) quickSort(sortTerms.value.filter(term => term.column !== column))
+}
+
 
 /** The column panel's sort cycle — the header's three states in one
  *  click: none → asc → desc → none. */
@@ -740,7 +769,7 @@ function onPanelSort(column: string): void {
   const current = sortDirOf(column)
   if (current === null) onSortToggle(column, 'asc')
   else if (current === 'asc') onSortToggle(column, 'desc')
-  else clearSort()
+  else clearSort(column)
 }
 
 /** A panel-row click jumps to the column; a hidden one reappears on
@@ -866,7 +895,7 @@ const dataGrid = useGridInstance({
     hiddenColumns: hiddenColumnsList.value,
     dataEpoch: pageEpoch.value + insertEpoch.value,
   }),
-  busy: () => applyBusy.value,
+  busy: () => loading.value || applyBusy.value,
   events: {
     cellEdit: onCellEdit,
     cellFocus: onCellFocus,
@@ -944,7 +973,7 @@ const {
   pickSort,
   menuColumnPinned,
 } = useHeaderMenu(() => ({
-  sort: sort.value,
+  sortTerms: sortTerms.value,
   pinnedColumns: pinnedColumns.value,
   setSort: onSortToggle,
   clearSort,
@@ -956,11 +985,17 @@ const {
 // filter/order snapshot is taken at open time — tab edits under an
 // open window never drift into its run. ---
 const exportWizard = ref(false)
-const exportSnapshot = ref<Pick<import('@/api/query').QueryParams, 'where' | 'filter' | 'order'>>({})
+const exportSnapshot = ref<Pick<QueryParams, 'where' | 'filter' | 'order'> & { scope?: string }>({})
 function openExportWizard(): void {
   if (!successful.value || loading.value) return
   const { where, filter, order } = successful.value
-  exportSnapshot.value = { where, filter, order }
+  const scope = [
+    heading.value,
+    where || filter ? t('filter.exportMatches') : t('filter.exportAll'),
+    resultSummary.value,
+    t('filter.exportSaved'),
+  ].join('\n')
+  exportSnapshot.value = { where, filter, order, scope }
   exportWizard.value = true
 }
 
@@ -1049,7 +1084,8 @@ const dataStageGate = computed(() => dataGrid.view.editable)
  *  voids the snapshot (insert rows are id-addressed — no epoch to
  *  drift). */
 const dataMenuStale = (scope: MenuScope<DataRowRef>): boolean =>
-  scope.rowId.kind === 'coordinate' && scope.rowId.pageEpoch !== pageEpoch.value
+  loading.value || applyBusy.value ||
+  (scope.rowId.kind === 'coordinate' && scope.rowId.pageEpoch !== pageEpoch.value)
 
 /** The current coordinate of a ref — insert rows never carry one (the
  *  menu suppresses their revert targets). */
@@ -1183,10 +1219,20 @@ const droppedRows = ref(0)
 const metadataReadonly = ref(false)
 const metadataError = ref('')
 
-// Readout entries, priority order: the last apply failure, the rows a
-// replacing load dropped, the stopped apply, the read-only word, the
-// executed SQL — the first non-empty one reads in the window footer.
+const resultLabel = computed(() => t('filter.current') + ' · ' + resultSummary.value)
+const filterStatus = computed(() => {
+  if (validation.value) return validation.value
+  if (result.value && (error.value || cancelled.value)) {
+    return [error.value || t('workspace.cancelled'), resultLabel.value].join(' · ')
+  }
+  if (!pending.value) return ''
+  const { issue, scope } = current.value
+  const unfiltered = !issue && !scope.filter && !scope.where
+  return [t('filter.pending'), unfiltered && t('filter.unfiltered'), resultLabel.value].filter(Boolean).join(' · ')
+})
+// Draft changes use the resident readout so editing never moves the grid.
 const readoutEntries = computed<ReadoutEntry[]>(() => [
+  { text: validation.value || (error.value && filterStatus.value), tone: 'error' },
   { text: edit.applyError.value ?? '', tone: 'error' },
   {
     text: droppedRows.value
@@ -1199,6 +1245,7 @@ const readoutEntries = computed<ReadoutEntry[]>(() => [
       ? t('edit.metadataReadonly', { reason: metadataError.value })
       : '',
   },
+  { text: filterStatus.value },
   { text: appliedNotice.value },
   { text: result.value?.sql ?? '' },
 ])
@@ -1233,6 +1280,8 @@ watch(pageEpoch, () => {
 // confirm the reload path uses. The query hook knows nothing about
 // the buffer.
 function goPage(target: number): void {
+  if (loading.value || !successful.value || target === page.value || target < 1 ||
+    !Number.isSafeInteger((target - 1) * successful.value.page.limit)) return
   guardReload(() => gotoPage(target))
 }
 
@@ -1249,9 +1298,9 @@ watch(page, (value) => {
 })
 
 function commitPageJump(): void {
-  const target = Number.parseInt(pageInput.value.trim(), 10)
+  const target = Number(pageInput.value.trim())
   pageInput.value = String(page.value)
-  if (!Number.isNaN(target) && target !== page.value) goPage(target)
+  if (Number.isSafeInteger(target)) goPage(target)
 }
 
 // The value editor overlays the shell's lower edge; how much bottom
@@ -1260,15 +1309,22 @@ function commitPageJump(): void {
 // the window footer), and the grid's own scrollbar rides the panel's
 // top edge.
 
+let disposed = false
+onBeforeUnmount(() => { disposed = true })
+
 onMounted(async () => {
+  // A slow metadata request must never run the text typed while it was pending.
+  const initial = filters.prepare()
   try {
-    columnsMeta.value = await fetchColumns(
+    const columns = await fetchColumns(
       props.tab.connectionId,
       props.tab.schema,
       props.tab.table,
     )
-    primaryKey.value = columnsMeta.value.find((column) => column.is_primary)?.name
+    if (disposed) return
+    columnsMeta.value = columns
   } catch (error) {
+    if (disposed) return
     // No metadata means no primary key: the grid is read-only for this
     // tab's life (editable gates on primaryKey). The query result still
     // carries the authoritative column list; the footer names the loss.
@@ -1276,42 +1332,44 @@ onMounted(async () => {
     metadataError.value =
       errorMessage(error)
   }
-  await load()
+  metadataReady.value = true
+  if (!consumeJump()) await load(initial.scope, initial.accept)
 })
 </script>
 
 <template>
   <div class="@container relative flex min-h-0 min-w-0 flex-1 flex-col bg-card">
-    <!-- query strip: WHERE filter and table-level actions share one row
-         (filter -> Run/Stop -> hairline -> Columns -> Export). Avoids
-         overflow-x clipping so the completion popover clears the strip
-         freely; only the Run/Stop button lifts above the busy overlay so
-         the WHERE field stays covered while loading. -->
+    <!-- Wrap the page actions together when the side panels leave little room. -->
     <div
-      class="flex h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border bg-(--head) px-2 @max-[28rem]:gap-1 @max-[28rem]:px-1"
+      class="flex min-h-(--chrome-row) shrink-0 items-center gap-1.5 border-b border-border bg-(--head) px-2 @max-[28rem]:gap-1 @max-[28rem]:px-1 @max-[25rem]:flex-wrap @max-[25rem]:py-1"
     >
       <FilterBar
         ref="filterBarEl"
-        class="min-w-0 flex-1"
-        :text="whereText"
+        class="@max-[25rem]:basis-full"
+        :inert="loading || applyBusy || !metadataReady"
+        :filters="filters"
         :columns="columnsMeta"
         :relation-columns="fkColumns"
-        @run="onFilterRun"
+        :metadata-error="metadataReady ? metadataError : undefined"
+        :schema="tab.schema"
+        :table="tab.table"
+        :rows="result?.rows.length ?? 0"
+        @run="onFilterRun()"
       />
 
-      <!-- query group: Run is the tab's primary action; a load slow
-           enough to wonder about (the busy-paint grace) swaps it in
-           place for Stop (one node, patched in place) — a fast load
-           never flashes the swap, and a click inside the grace window
-           just re-runs (the newer query supersedes). Only this button
-           lifts to z-30 during loading; the busy overlay stays read-only -->
+      <!-- A second click before Stop appears must neither cancel nor restart the query. -->
       <UiButton
         variant="primary"
         size="sm"
-        class="h-(--chrome-control)"
-        :class="loading ? 'relative z-30' : ''"
-        @click="stopPaint ? cancelLoad() : filterBarEl?.run()"
+        class="relative h-(--chrome-control)"
+        :class="{ 'z-30': stopPaint }"
+        :title="stopPaint ? t('workspace.stop') : filterStatus || resultLabel"
+        :disabled="!metadataReady || applyBusy"
+        :aria-busy="loading"
+        :aria-disabled="loadingGrace || !metadataReady || applyBusy"
+        @click="stopPaint ? cancelLoad() : !loading && filterBarEl?.run()"
       >
+        <span v-if="pending && !stopPaint" class="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-warning ring-1 ring-card" />
         <component :is="stopPaint ? CircleStop : Play" class="size-3" />
         <span class="grid">
           <span class="col-start-1 row-start-1" :class="{ invisible: stopPaint }">{{ t('filter.run') }}</span>
@@ -1335,11 +1393,11 @@ onMounted(async () => {
           :aria-pressed="columnsPanel"
           :title="t('toolbar.columns')"
           :aria-label="t('toolbar.columns')"
-          :disabled="!result"
+          v-bind="queryButton(!result)"
           @click="onColumnsClick"
         >
           <Columns3 class="size-3" />
-          <span class="@max-[28rem]:hidden">{{ t('toolbar.columns') }}</span>
+          <span class="@max-[36rem]:hidden">{{ t('toolbar.columns') }}</span>
         </UiButton>
 
         <!-- export: data leaving the app, not a view toggle on the
@@ -1349,16 +1407,18 @@ onMounted(async () => {
           variant="ghost"
           size="sm"
           class="h-(--chrome-control)"
-          :disabled="loading || !successful"
+          v-bind="queryButton(!successful)"
           :title="t('export.menuTitle')"
           :aria-label="t('export.menuTitle')"
           @click="openExportWizard"
         >
           <FileOutput class="size-3" />
-          <span class="@max-[28rem]:hidden">{{ t('export.menuTitle') }}</span>
+          <span class="@max-[36rem]:hidden">{{ t('export.menuTitle') }}</span>
         </UiButton>
       </div>
     </div>
+
+    <span role="status" class="sr-only">{{ filterStatus }}</span>
 
     <div
       class="flex min-h-0 flex-1"
@@ -1368,12 +1428,16 @@ onMounted(async () => {
            stays open while adjusting, never covers the grid -->
       <ColumnPanel
         v-if="columnsPanel && result"
+        :inert="loading || applyBusy"
         :columns="columnsMeta"
         :hidden-columns="hiddenColumnsList"
         :pinned-columns="pinnedColumnsList"
         :column-order="columnOrder"
         :relation-columns="fkColumns"
         :sort="sort"
+        :sort-terms="sortTerms"
+        :filtered-columns="fieldNames"
+        @filter="filterBarEl?.openField($event)"
         @locate="onPanelLocate"
         @sort="onPanelSort"
         @toggle="onPanelToggle"
@@ -1385,11 +1449,7 @@ onMounted(async () => {
       />
 
       <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" @keydown="onGridAreaKeydown">
-        <div v-if="result && (error || cancelled)" role="status" class="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1 text-xs">
-          <TriangleAlert v-if="error" class="size-3 shrink-0 text-error" />
-          <span class="min-w-0 flex-1 truncate" :title="error || t('workspace.cancelled')">{{ error || t('workspace.cancelled') }}</span>
-          <UiButton size="sm" @click="guardReload(retry)">{{ t('workspace.retry') }}</UiButton>
-        </div>
+
         <!-- find-in-results bar: docks above the grid while open (the
              prototype findbar's form) — transient chrome that takes a
              chrome row; Esc hands the keyboard back to the grid -->
@@ -1412,6 +1472,8 @@ onMounted(async () => {
           :rows="displayRows"
           :cell-editor="dateCellEditor"
           :sort="sort"
+          :sort-terms="sortTerms"
+          :filtered-columns="appliedFields"
           :hidden-columns="hiddenColumnsList"
           :pinned-columns="pinnedColumnsList"
           :column-order="columnOrder"
@@ -1463,14 +1525,14 @@ onMounted(async () => {
       v-if="result"
       :contract="editable ? contract : undefined"
       class="min-w-0 overflow-x-auto py-0.5"
-      :class="loading ? 'relative z-30' : ''"
+      :class="stopPaint ? 'relative z-30' : ''"
     >
       <template v-if="editable" #row-verbs>
         <UiButton
           variant="ghost"
           size="sm"
           class="h-(--chrome-control)"
-          :disabled="loading || applyBusy"
+          v-bind="queryButton()"
           :title="t('edit.addRow')"
           :aria-label="t('edit.addRow')"
           @click="onAddRow"
@@ -1484,7 +1546,7 @@ onMounted(async () => {
           class="h-(--chrome-control)"
           :title="t('edit.deleteSelected')"
           :aria-label="t('edit.deleteSelected')"
-          :disabled="!editable || loading || applyBusy || !hasSelectedRows"
+          v-bind="queryButton(!editable || !hasSelectedRows)"
           @click="onDeleteSelectedRows"
         >
           <Trash2 class="size-3" />
@@ -1505,7 +1567,7 @@ onMounted(async () => {
           :pressed="workspace.valueEditorOpen"
           :title="t('workspace.valueTab')"
           :aria-label="t('workspace.valueTab')"
-          :disabled="loading || applyBusy"
+          v-bind="queryButton()"
           @click="workspace.pressValueEditor()"
         >
           <SquarePen class="size-3" />
@@ -1530,15 +1592,35 @@ onMounted(async () => {
       <div
         class="ml-auto flex shrink-0 items-center gap-3 font-mono text-2xs text-muted-foreground"
       >
-        <span class="shrink-0">
-          {{ t('workspace.loaded', { count: result.rows.length.toLocaleString() }) }}
-          · {{ result.elapsed_ms }}ms
-        </span>
+        <div class="grid items-center justify-items-end">
+          <span class="col-start-1 row-start-1" :class="{ invisible: error || cancelled }" :title="resultLabel">
+            {{ t('workspace.loaded', { count: result.rows.length.toLocaleString() }) }}
+            · {{ result.elapsed_ms }}ms
+          </span>
+          <button
+            v-if="error || cancelled"
+            type="button"
+            class="col-start-1 row-start-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 font-sans hover:bg-foreground/5"
+            :class="error ? 'text-error-text' : 'text-foreground'"
+            :title="filterStatus"
+            :disabled="applyBusy"
+            @click="guardReload(retry)"
+          >
+            <component :is="error ? TriangleAlert : RefreshCw" class="size-3" />
+            {{ t('workspace.retry') }}
+          </button>
+        </div>
         <nav class="flex shrink-0 items-center gap-1">
+          <UiIconButton
+            :icon="RefreshCw"
+            :title="t('workspace.refresh')"
+            v-bind="queryButton()"
+            @click="guardReload(() => refresh())"
+          />
           <button
             type="button"
             class="rounded p-0.5 hover:bg-foreground/5 hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
-            :disabled="loading || page <= 1"
+            v-bind="queryButton(page <= 1)"
             :title="t('workspace.firstPage')"
             @click="goPage(1)"
           >
@@ -1547,7 +1629,7 @@ onMounted(async () => {
           <button
             type="button"
             class="rounded p-0.5 hover:bg-foreground/5 hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
-            :disabled="loading || page <= 1"
+            v-bind="queryButton(page <= 1)"
             :title="t('workspace.prevPage')"
             @click="goPage(page - 1)"
           >
@@ -1568,7 +1650,7 @@ onMounted(async () => {
           <button
             type="button"
             class="rounded p-0.5 hover:bg-foreground/5 hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
-            :disabled="loading || !hasNext"
+            v-bind="queryButton(!hasNext)"
             :title="t('workspace.nextPage')"
             @click="goPage(page + 1)"
           >
@@ -1577,7 +1659,7 @@ onMounted(async () => {
           <button
             type="button"
             class="rounded p-0.5 hover:bg-foreground/5 hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
-            :disabled="loading"
+            v-bind="queryButton()"
             :title="t('workspace.lastPage')"
             @click="goLastPage"
           >
@@ -1594,7 +1676,7 @@ onMounted(async () => {
          strip lifts above it (z-30); every other query verb stays behind
          the overlay while loading. The apply overlay below covers the
          strip too — a transaction owns the tab exclusively -->
-    <UiOverlay v-if="loadingPaint">
+    <UiOverlay v-if="stopPaint">
       <Loader2 class="size-4 animate-spin text-muted-foreground" />
       <span class="ml-2 text-xs text-muted-foreground">
         {{ t('workspace.loading') }} · {{ (elapsedMs / 1000).toFixed(1) }}s
@@ -1700,21 +1782,16 @@ onMounted(async () => {
       :dismissable="false"
       @close="reloadGuard = null"
     >
-      <div class="space-y-3">
-        <p class="text-xs">
-          {{
-            t('edit.reloadConfirmBody', {
-              rows: edit.pending.value.rows - edit.pending.value.inserted,
-            })
-          }}
-        </p>
+      <div class="max-h-72 max-w-96 space-y-3 overflow-auto text-xs">
+        <p v-if="reloadGuard.warning" class="whitespace-pre-wrap wrap-anywhere">{{ reloadGuard.warning }}</p>
+        <p v-if="lostEdits">{{ t('edit.reloadConfirmBody', { rows: lostEdits }) }}</p>
       </div>
       <template #footer>
         <UiButton variant="default" @click="reloadGuard = null">
           {{ t('edit.cancel') }}
         </UiButton>
-        <UiButton variant="danger" @click="proceedReload">
-          {{ t('edit.reloadConfirmDiscard') }}
+        <UiButton :variant="lostEdits ? 'danger' : 'primary'" @click="proceedReload">
+          {{ lostEdits ? t('edit.reloadConfirmDiscard') : t('filter.run') }}
         </UiButton>
       </template>
     </UiDialog>
@@ -1778,9 +1855,17 @@ onMounted(async () => {
       :table="tab.table"
       :where="exportSnapshot.where"
       :filter="exportSnapshot.filter"
+      :scope="exportSnapshot.scope"
       :order="exportSnapshot.order"
       :tab-id="tab.id"
       @close="exportWizard = false"
     />
   </div>
 </template>
+
+<style scoped>
+/* Keep the native lock without dimming buttons that were available before the request. */
+.loading-grace:disabled {
+  opacity: 1;
+}
+</style>

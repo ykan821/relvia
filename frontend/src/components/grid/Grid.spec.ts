@@ -214,6 +214,34 @@ describe('Grid', () => {
     wrapper.unmount()
   })
 
+  it('shows active visual fields and sort priorities and clears both on the next result', async () => {
+    const { wrapper } = mountGrid({ pinnedColumns: ['done', 'title'] })
+    try {
+      const title = wrapper.get('[data-col="1"]')
+      const done = wrapper.get('[data-col="0"]')
+      const mark = (key: string) => `[role="img"][aria-label="${i18n.global.t(key)}"]`
+      await wrapper.setProps({
+        filteredColumns: ['title'],
+        sort: { column: 'title', dir: 'asc' },
+        sortTerms: [{ column: 'done', dir: 'asc' }, { column: 'title', dir: 'desc' }],
+      })
+      expect(title.find(mark('filter.filtered')).exists()).toBe(true)
+      expect(done.find(mark('filter.filtered')).exists()).toBe(false)
+      expect(title.find(mark('headerMenu.sortDesc')).exists()).toBe(true)
+      expect(done.find(mark('headerMenu.sortAsc')).exists()).toBe(true)
+      expect(title.text()).toContain('2')
+      expect(done.text()).toContain('1')
+      await wrapper.setProps({ filteredColumns: [], sortTerms: [] })
+      expect(title.find(mark('filter.filtered')).exists()).toBe(false)
+      expect(title.find(mark('headerMenu.sortAsc')).exists()).toBe(false)
+      expect(title.find(mark('headerMenu.sortDesc')).exists()).toBe(false)
+      await wrapper.setProps({ sortTerms: undefined })
+      expect(title.find(mark('headerMenu.sortAsc')).exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('renders one row header per virtual row', () => {
     const { wrapper } = mountGrid()
     const buttons = wrapper.findAll('button[data-index].cursor-default')

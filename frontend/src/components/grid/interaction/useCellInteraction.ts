@@ -1446,6 +1446,7 @@ export function useCellInteraction(host: CellInteractionHost) {
   function columnKeydown(event: KeyboardEvent): void {
     if (selectedColumns.value.size === 0 || editing.value) return
     const target = event.target as HTMLElement | null
+    if (target?.closest?.('button, [role="dialog"], [role="menu"], [role="listbox"]')) return
     if (
       target &&
       (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)

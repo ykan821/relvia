@@ -13,10 +13,10 @@ import { copyText } from '@/lib/clipboard'
 
 export function useHeaderMenu(
   context: () => {
-    sort: { column: string; dir: 'asc' | 'desc' } | null
+    sortTerms: { column: string; dir: 'asc' | 'desc' }[]
     pinnedColumns: Set<string>
     setSort: (column: string, dir: 'asc' | 'desc') => void
-    clearSort: () => void
+    clearSort: (column: string) => void
     requestHide: (name: string) => void
     togglePin: (name: string) => void
   },
@@ -50,9 +50,7 @@ export function useHeaderMenu(
 
   /** The menu column's current radio state: asc / desc / null (= none). */
   function sortDirOf(column: string | undefined): 'asc' | 'desc' | null {
-    const current = context().sort
-    if (!current || current.column !== column) return null
-    return current.dir
+    return context().sortTerms.find(term => term.column === column)?.dir ?? null
   }
 
   // Sort segment: the three states in one row of content-width pills —
@@ -77,8 +75,9 @@ export function useHeaderMenu(
 
   function pickSort(dir: 'asc' | 'desc' | null): void {
     const menu = headerMenu.value
-    if (dir) context().setSort(menu?.column ?? '', dir)
-    else context().clearSort()
+    if (!menu) return
+    if (dir) context().setSort(menu.column, dir)
+    else context().clearSort(menu.column)
     headerMenu.value = null
   }
 

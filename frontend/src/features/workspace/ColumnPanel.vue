@@ -12,6 +12,7 @@ import {
   ArrowUpDown,
   Eye,
   EyeOff,
+  Funnel,
   Link2,
   Pin,
   PinOff,
@@ -19,6 +20,7 @@ import {
   Search,
 } from 'lucide-vue-next'
 import type { ColumnMeta } from '@/api/metadata'
+import type { SortTerm } from '@/api/query'
 import UiColumnDetails from '@/components/ui/UiColumnDetails.vue'
 import UiColumnLabel from '@/components/ui/UiColumnLabel.vue'
 import UiIconButton from '@/components/ui/UiIconButton.vue'
@@ -27,6 +29,12 @@ import UiEditMenu from '@/components/ui/UiEditMenu.vue'
 import { applyOrder, pinnedFirst } from '@/components/grid/columnSizing'
 import { escapePatternText } from '@/lib/searchCore'
 import { usePanelRowDrag } from './usePanelRowDrag'
+
+export interface FilterTarget {
+  column: string
+  trigger: HTMLElement
+  panel: HTMLElement
+}
 
 const props = defineProps<{
   /** Every column of the result set, in table order. */
@@ -41,12 +49,16 @@ const props = defineProps<{
   columnOrder?: string[] | null
   /** Relation-endpoint column names of this table (link badge). */
   relationColumns: string[]
-  /** The standing sort (single column), shared with the header. */
-  sort: { column: string; dir: 'asc' | 'desc' } | null
+  /** Sort markers reflect the displayed result, as in the header. */
+  sort: SortTerm | null
+  sortTerms?: SortTerm[]
+  /** When supplied, expose the visual filter action and mark draft fields. */
+  filteredColumns?: string[]
 }>()
 const emit = defineEmits<{
   locate: [name: string]
   sort: [name: string]
+  filter: [target: FilterTarget]
   /** Toggle one column's visibility in place (hiding goes through the
    *  tab's staged-edit guard on the host side). */
   toggle: [name: string]
@@ -85,16 +97,18 @@ const matches = computed(() => {
 const hiddenSet = computed(() => new Set(props.hiddenColumns))
 const pinnedSet = computed(() => new Set(props.pinnedColumns ?? []))
 const relationSet = computed(() => new Set(props.relationColumns))
+const filteredSet = computed(() => new Set(props.filteredColumns))
+const sortByColumn = computed(() => {
+  const terms = props.sortTerms ?? (props.sort ? [props.sort] : [])
+  return new Map(terms.map(({ column, dir }, index) => [column, {
+    icon: dir === 'asc' ? ArrowUp : ArrowDown,
+    action: dir === 'asc' ? t('headerMenu.sortDesc') : t('headerMenu.removeSort'),
+    priority: index + 1,
+  }]))
+})
 const allHidden = computed(
   () => props.columns.length > 0 && props.hiddenColumns.length >= props.columns.length,
 )
-
-/** The row's sort icon state: the active column shows its direction,
- *  others offer the cycle on hover (none → asc → desc → none, the
- *  header's own three states). */
-function sortStateOf(name: string): 'asc' | 'desc' | null {
-  return props.sort?.column === name ? props.sort.dir : null
-}
 
 // Row drag: the tab strip's vertical sibling — the grabbed row
 // lifts as a fixed ghost, a placeholder keeps its slot, and the
@@ -203,10 +217,18 @@ watch(
 // The system edit menu on the search input, same as every other field.
 const searchField = useTemplateRef<InstanceType<typeof UiInput>>('searchField')
 const editMenu = ref<{ x: number; y: number } | null>(null)
+const panel = useTemplateRef('panel')
+
+function onFilterClick(column: string, event: MouseEvent): void {
+  if (!panel.value || !(event.currentTarget instanceof HTMLElement)) return
+  hideColumnDetails()
+  emit('filter', { column, trigger: event.currentTarget, panel: panel.value })
+}
 </script>
 
 <template>
   <div
+    ref="panel"
     class="flex w-max min-w-40 max-w-80 shrink-0 flex-col border-r border-seam bg-popover/40"
   >
     <div class="mx-1.5 mt-1.5 mb-1 flex items-center gap-1.5">
@@ -261,7 +283,7 @@ const editMenu = ref<{ x: number; y: number } | null>(null)
       <div
         v-for="(column, index) in matches"
         :key="column.name"
-        v-memo="[column, index, highlightPattern, draggingName, hiddenSet, pinnedSet, relationSet, sort, locale, columnDetails?.column === column]"
+        v-memo="[column, index, highlightPattern, draggingName, hiddenSet, pinnedSet, relationSet, filteredSet, sortByColumn, locale, columnDetails?.column === column]"
         :data-col-name="column.name"
         :data-pinned="pinnedSet.has(column.name) || undefined"
         :style="draggingName ? { order: index + 1 } : undefined"
@@ -307,22 +329,36 @@ const editMenu = ref<{ x: number; y: number } | null>(null)
             <Link2 v-if="relationSet.has(column.name)" class="size-3 shrink-0 text-primary" />
           </UiColumnLabel>
         </button>
-        <!-- sort cycle: match the header and keep its slot when hidden. -->
         <UiIconButton
-          v-if="!hiddenSet.has(column.name)"
+          v-if="filteredColumns"
           size="xs"
           data-row-action
           class="shrink-0"
-          :class="sortStateOf(column.name) ? '[&>svg]:text-primary' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
-          :icon="sortStateOf(column.name) === 'asc' ? ArrowUp : sortStateOf(column.name) === 'desc' ? ArrowDown : ArrowUpDown"
-          :title="sortStateOf(column.name) === 'asc'
-            ? t('headerMenu.sortDesc')
-            : sortStateOf(column.name) === 'desc'
-              ? t('headerMenu.removeSort')
-              : t('headerMenu.sortAsc')"
-          @click.stop="emit('sort', column.name)"
+          :class="filteredSet.has(column.name) ? '[&>svg]:text-foreground' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
+          :icon="Funnel"
+          :title="t('filter.addVisualFilter')"
+          @click.stop="onFilterClick(column.name, $event)"
         />
-        <span v-else class="size-4 shrink-0" />
+        <!-- sort cycle: match the header and keep its slot when hidden. -->
+        <span
+          data-row-action
+          class="flex shrink-0 items-center text-foreground"
+          @click.stop="!hiddenSet.has(column.name) && emit('sort', column.name)"
+        >
+          <UiIconButton
+            v-if="!hiddenSet.has(column.name)"
+            size="xs"
+            :class="sortByColumn.has(column.name) ? '[&>svg]:text-foreground' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'"
+            :icon="sortByColumn.get(column.name)?.icon ?? ArrowUpDown"
+            :title="sortByColumn.get(column.name)?.action ?? t('headerMenu.sortAsc')"
+          />
+          <span v-else class="flex size-4 items-center justify-center">
+            <component v-if="sortByColumn.has(column.name)" :is="sortByColumn.get(column.name)?.icon" class="size-3" />
+          </span>
+          <span v-if="sortByColumn.size > 1" class="min-w-3 text-3xs tabular-nums">
+            {{ sortByColumn.get(column.name)?.priority }}
+          </span>
+        </span>
       </div>
       <!-- the lifted row's slot: siblings reflow around it via flex
            order (rows carry order = index + 1 while a drag runs) -->

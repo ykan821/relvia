@@ -24,6 +24,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  Funnel,
   Grid2x2,
   GripVertical,
   ListOrdered,
@@ -32,6 +33,7 @@ import {
   Pin,
   Shapes,
 } from 'lucide-vue-next'
+import type { SortTerm } from '@/api/query'
 import UiColumnTypeIcon from '@/components/ui/UiColumnTypeIcon.vue'
 import UiPopoverItem from '@/components/ui/UiPopoverItem.vue'
 import {
@@ -101,8 +103,11 @@ const props = withDefaults(defineProps<{
    *  read-only mark column — the structure grid's key marks. The
    *  value stays the text's (the title and the copy payload). */
   cellIcon?: (column: GridColumn, value: unknown) => CellIconEntry | null
-  /** The active sort (single column; null = natural order). */
-  sort?: { column: string; dir: 'asc' | 'desc' } | null
+  /** An explicit list takes precedence over the single-column sort. */
+  sort?: SortTerm | null
+  sortTerms?: SortTerm[]
+  /** Fields with active visual conditions in the displayed result. */
+  filteredColumns?: string[]
   /** Column names hidden from view; row data stays full-width. */
   hiddenColumns?: string[]
   /** The user's arranged column order (names), null for table order.
@@ -219,6 +224,22 @@ const showRowNumbers = computed(() => props.rowNumbers ?? settings.rowNumbers)
 const showHeaderTypeIcons = computed(() => props.headerTypeIcons && settings.headerTypeIcons)
 const showHeaderTypes = computed(() => props.headerTypes ?? settings.headerTypes)
 const showHeaderComments = computed(() => props.headerComments ?? settings.headerComments)
+const filteredSet = computed(() => new Set(props.filteredColumns))
+const sortByColumn = computed(() => {
+  const terms = props.sortTerms ?? (props.sort ? [props.sort] : [])
+  return new Map(terms.map(({ column, dir }, index) => [column, { dir, priority: index + 1 }]))
+})
+
+function headerTitle(column: string): string {
+  const sort = sortByColumn.value.get(column)
+  const details = [props.headerLabels?.[column] ?? column]
+  if (filteredSet.value.has(column)) details.push(t('filter.filtered'))
+  if (sort) {
+    const dir = sort.dir === 'asc' ? t('headerMenu.sortAsc') : t('headerMenu.sortDesc')
+    details.push(sortByColumn.value.size > 1 ? sort.priority + ' · ' + dir : dir)
+  }
+  return details.join(' · ')
+}
 
 // The header's height uses the same rem units as its line utilities
 // (h-5 / h-4) so the chrome zooms with the UI scale — unlike the data
@@ -1258,11 +1279,14 @@ function autofitColumn(column: GridColumn): void {
       widest = Math.max(widest, textWidth(display(props.rows[row][index]), body))
     }
   }
-  // The header half: label width in the header's own font, plus a flat
-  // allowance for the row's trailing marks (PK badge, pin, sort arrow).
+  // The existing allowance covers the primary key, pin and sort icon.
+  // A filter marker and a priority number need their own space.
   const head = header.value ? getComputedStyle(header.value).font : ''
   const icon = showHeaderTypeIcons.value && !(index === 0 && headerDecorations.value(index).includes('primary-key'))
+  const priority = sortByColumn.value.size > 1 ? sortByColumn.value.get(column.name)?.priority : undefined
   const headWidth = (head ? textWidth(column.name, head) : 0) + 24 + (icon ? 18 : 0)
+    + (filteredSet.value.has(column.name) ? 14 : 0)
+    + (priority && head ? textWidth(String(priority), head) : 0)
   setColumnWidth(
     column.name,
     Math.round(
@@ -2277,7 +2301,8 @@ defineExpose({
         <div
           v-for="view in gridCells"
           :key="view.column.name"
-          class="flex cursor-pointer flex-col border-r border-(--seam) px-2 font-semibold transition-colors last:border-r-0"
+          :title="headerTitle(view.column.name)"
+          class="@container/column flex cursor-pointer flex-col border-r border-(--seam) px-2 font-semibold transition-colors last:border-r-0"
           :class="[
             view.pinned ? 'sticky z-10 shrink-0' : 'absolute top-0',
             headerDecorations(view.index).includes('selected') ? 'text-primary' : '',
@@ -2304,12 +2329,13 @@ defineExpose({
           @dblclick="autofitColumn(view.column)"
           @contextmenu.prevent.stop="onHeaderContext($event, view.column.name)"
         >
-          <div class="flex items-center gap-0.5" :class="headerLines ? 'h-5 leading-5' : 'h-7 leading-7'">
+          <div class="flex items-center gap-0.5 overflow-hidden" :class="headerLines ? 'h-5 leading-5' : 'h-7 leading-7'">
             <UiColumnTypeIcon
               v-if="showHeaderTypeIcons && !(view.index === 0 && headerDecorations(view.index).includes('primary-key'))"
+              class="shrink! overflow-hidden @max-[2rem]/column:hidden"
               :type="view.column.type"
             />
-            <div class="min-w-0 flex-1 truncate" :title="headerLabels?.[view.column.name] ?? view.column.name">
+            <div class="min-w-0 flex-1 truncate">
               {{ headerLabels?.[view.column.name] ?? view.column.name }}
               <!-- pinned marker: state the eye can find without scrolling —
                    the pane's shadow only draws while the grid scrolls -->
@@ -2325,13 +2351,21 @@ defineExpose({
                 PK
               </span>
             </div>
-            <component
-              :is="sort.dir === 'asc' ? ArrowUp : ArrowDown"
-              v-if="sort && sort.column === view.column.name"
-              class="size-3 shrink-0 text-primary"
-              :aria-label="sort.dir === 'asc' ? t('headerMenu.sortAsc') : t('headerMenu.sortDesc')"
+            <Funnel
+              v-if="filteredSet.has(view.column.name)"
+              class="size-3 shrink-0 text-foreground @max-[2rem]/column:size-2.5"
+              :aria-label="t('filter.filtered')"
               role="img"
             />
+            <span v-if="sortByColumn.has(view.column.name)" class="flex shrink-0 items-center text-3xs font-medium text-foreground">
+              <component
+                :is="sortByColumn.get(view.column.name)?.dir === 'asc' ? ArrowUp : ArrowDown"
+                class="size-3 @max-[2rem]/column:size-2.5"
+                :aria-label="sortByColumn.get(view.column.name)?.dir === 'asc' ? t('headerMenu.sortAsc') : t('headerMenu.sortDesc')"
+                role="img"
+              />
+              <span v-if="sortByColumn.size > 1" class="@max-[3rem]/column:hidden">{{ sortByColumn.get(view.column.name)?.priority }}</span>
+            </span>
           </div>
           <!-- extra lines in quiet small text: the type and the
                comment, both in the interface font like the field

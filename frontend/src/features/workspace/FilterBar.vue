@@ -8,12 +8,13 @@
  * stages, the splice and Tab completion. The tab (TablePage) owns the
  * text; this bar is controlled.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatColumnType } from '@/lib/mysqlTypes'
-import { Filter, Link2 } from 'lucide-vue-next'
+import { Link2 } from 'lucide-vue-next'
 import { ComboboxContent, ComboboxInput, ComboboxItem, ComboboxRoot } from 'reka-ui'
-import { highlightSpans, validateWhere, type HighlightSpan, type ParseFailure } from './whereParser'
+import { highlightSpans, validateWhere, type HighlightSpan } from './whereParser'
+import { parseTableSql } from './tableSql'
 import type { ColumnMeta } from '@/api/metadata'
 import { highlightRegExp } from '@/lib/searchCore'
 import UiColumnLabel from '@/components/ui/UiColumnLabel.vue'
@@ -30,6 +31,7 @@ const props = defineProps<{
   relationColumns: string[]
 }>()
 const emit = defineEmits<{
+  'update:text': [text: string]
   /** Commit the (possibly edited) text and run — Enter. */
   run: [text: string]
 }>()
@@ -38,6 +40,64 @@ const { t } = useI18n()
 
 const draft = ref(props.text)
 const inputEl = ref<HTMLInputElement | null>(null)
+
+// A text input drops line breaks. Project each one onto a single space
+// so the caret still indexes the original SQL, including line comments.
+function singleLine(text: string): string {
+  return text.replace(/[\r\n]/g, ' ')
+}
+
+const inlineText = computed({
+  get: () => singleLine(draft.value),
+  set(value: string) {
+    const raw = draft.value
+    const before = singleLine(raw)
+    if (value === before) return
+    const caret = inputEl.value?.selectionStart ?? value.length
+    // Compare the suffix up to the caret first. Repeated spaces around a
+    // newline otherwise make a deletion on either side look identical.
+    let end = value.length
+    let oldEnd = before.length
+    while (end > caret && oldEnd && before[oldEnd - 1] === value[end - 1]) {
+      end--
+      oldEnd--
+    }
+    let start = 0
+    while (start < end && start < oldEnd && before[start] === value[start]) start++
+    while (end > start && oldEnd > start && before[oldEnd - 1] === value[end - 1]) {
+      end--
+      oldEnd--
+    }
+    draft.value = raw.slice(0, start) + value.slice(start, end) + raw.slice(oldEnd)
+  },
+})
+
+function replaceSelection(start: number, end: number, text: string): void {
+  draft.value = draft.value.slice(0, start) + text + draft.value.slice(end)
+  reset()
+  const after = start + text.length
+  void nextTick(() => inputEl.value?.setSelectionRange(after, after))
+}
+
+function pasteSql(event: ClipboardEvent): void {
+  const text = event.clipboardData?.getData('text/plain')
+  const input = inputEl.value
+  if (!input || !text || !/[\r\n]/.test(text) || composing.value) return
+  event.preventDefault()
+  replaceSelection(input.selectionStart ?? 0, input.selectionEnd ?? 0, text)
+}
+
+function copySql(event: ClipboardEvent): void {
+  const input = inputEl.value
+  if (!input || !event.clipboardData || composing.value) return
+  const start = input.selectionStart ?? 0
+  const end = input.selectionEnd ?? start
+  const text = draft.value.slice(start, end)
+  if (!/[\r\n]/.test(text)) return
+  event.preventDefault()
+  event.clipboardData.setData('text/plain', text)
+  if (event.type === 'cut') replaceSelection(start, end, '')
+}
 
 // --- IME composition: the backdrop hides while a composition runs ---
 const composing = ref(false)
@@ -57,8 +117,9 @@ function endComposition(): void {
 }
 
 function run(): void {
+  if (composing.value) return
   reset() // committing the text ends the suggestion session
-  emit('run', draft.value.trim())
+  emit('run', draft.value)
 }
 
 /** The walk's cursor as a value — Tab completion resolves against it. */
@@ -72,6 +133,7 @@ const {
   active,
   operatorMatches,
   columnMatches,
+  columnText,
   sync: onCaret,
   onFocus,
   reset,
@@ -95,7 +157,13 @@ function onRootOpenChange(value: boolean): void {
 /** Home/End keep their native caret movement — the primitive would
  *  spend them on the walk. */
 function onBeforeInputKeys(event: KeyboardEvent): void {
-  if (event.key === 'Home' || event.key === 'End') event.stopPropagation()
+  if (composing.value || event.isComposing || event.key === 'Home' || event.key === 'End') {
+    event.stopPropagation()
+  } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    event.stopPropagation()
+    event.preventDefault()
+    run()
+  }
 }
 
 /** Leaving the bar clears the recorded cursor value, mirroring the
@@ -127,21 +195,24 @@ function onColumnSelect(event: ColumnSelectEvent, column: ColumnMeta): void {
     run()
     return
   }
-  if (column.name !== session.word) pick(column.name)
+  if (!keyboard || columnText(column.name) !== session.word) pick(column.name)
   else run()
 }
+
+watch(draft, (text) => {
+  if (text !== props.text) emit('update:text', text)
+}, { flush: 'sync' })
 
 watch(
   () => props.text,
   (text) => {
-    draft.value = text
+    if (draft.value === text) return
     endComposition() // injected text replaces the DOM value the same way a splice does
+    draft.value = text
     reset() // injected text resets the suggestion session
   },
 )
 
-// The run button lives beside the field in the query strip; it drives
-// the draft through this handle instead of leaking it out.
 defineExpose({ run })
 
 const relationSet = computed(() => new Set(props.relationColumns))
@@ -151,21 +222,38 @@ const onListPointerMove = useListHoverGuard()
 // --- syntax highlight: transparent input text over a colored backdrop
 // (same font/padding → mono glyphs align exactly) ---
 const backdropEl = ref<HTMLElement | null>(null)
-const highlightSegments = computed(() => highlightSpans(draft.value))
-const parseError = computed<ParseFailure | null>(() => validateWhere(draft.value))
-const columnSet = computed(() => new Set(props.columns.map((column) => column.name)))
+const columnSet = computed(() => new Set(props.columns.map((column) => column.name.toLowerCase())))
+const highlightSegments = computed(() => {
+  const parsed = parseTableSql(draft.value, props.columns)
+  const checkColumns = columnSet.value.size > 0 && !parsed.error && !validateWhere(parsed.where)
+  const condition = inlineText.value.slice(0, parsed.orderStart)
+  const segments = highlightSpans(condition).map((span) => ({
+    text: span.text,
+    color: spanClass(span, checkColumns),
+  }))
+  if (parsed.orderStart !== undefined) {
+    // The sort parser already resolved each name against the table.
+    // The simpler WHERE highlighter may split a quoted column in two.
+    for (const span of highlightSpans(inlineText.value.slice(parsed.orderStart))) {
+      segments.push({ text: span.text, color: spanClass(span, false) })
+    }
+  }
+  return segments
+})
 
 /** Token → color: language words colored, identifiers stay neutral
  *  (they are data, not syntax); unknown ones get the spell-check
  *  squiggle — but only on text we fully parsed (idents inside a
  *  subquery are not ours to judge). */
-function spanClass(span: HighlightSpan): string {
-  if (span.kind === 'keyword') return 'text-[var(--syntax-keyword)]'
+function spanClass(span: HighlightSpan, checkColumns: boolean): string {
+  if (span.kind === 'keyword' || (span.kind === 'ident' && /^(WHERE|ORDER|BY|ASC|DESC)$/i.test(span.text))) {
+    return 'text-[var(--syntax-keyword)]'
+  }
   if (span.kind === 'string') return 'text-success-text'
   if (span.kind === 'number') return 'text-warning-text'
   if (span.kind === 'op') return 'text-muted-foreground'
-  if (span.kind === 'ident' && !parseError.value) {
-    const name = span.text.replace(/^`|`$/g, '')
+  if (span.kind === 'ident' && checkColumns) {
+    const name = span.text.replace(/^`|`$/g, '').toLowerCase()
     if (!columnSet.value.has(name)) {
       return 'underline decoration-error decoration-wavy underline-offset-2'
     }
@@ -175,23 +263,57 @@ function spanClass(span: HighlightSpan): string {
 
 /** The input scrolls internally when the text overflows; the backdrop
  *  layer follows. */
-function syncBackdropScroll(event: Event): void {
-  const el = event.target as HTMLInputElement
-  if (backdropEl.value) {
+function syncBackdropScroll(): void {
+  const el = inputEl.value
+  if (el && backdropEl.value) {
     backdropEl.value.style.transform = `translateX(${-el.scrollLeft}px)`
   }
 }
+// Composition replaces the highlight layer without necessarily scrolling the input.
+watch(backdropEl, syncBackdropScroll, { flush: 'post' })
 
-// --- context menu: the app's own edit menu, not the WebView default ---
+// UiEditMenu reads and replaces the selected range on a native control.
+// Give it a multiline buffer so clipboard actions retain SQL line breaks.
+const menuInput = ref<HTMLTextAreaElement | null>(null)
 const editMenu = ref<{ x: number; y: number } | null>(null)
+// Clipboard access can finish after the menu closes. Ignore the result
+// if the user has already changed the draft.
+let menuRange: { text: string; start: number; end: number } | null = null
+
+function bufferOffset(position: number): number {
+  // Textareas represent CRLF pairs as one line break.
+  return draft.value.slice(0, position).replaceAll('\r\n', '\n').length
+}
 
 function onInputContext(event: MouseEvent): void {
+  if (!menuInput.value || !inputEl.value) return
+  const start = inputEl.value.selectionStart ?? 0
+  const end = inputEl.value.selectionEnd ?? start
+  menuInput.value.value = draft.value
+  menuInput.value.setSelectionRange(bufferOffset(start), bufferOffset(end))
+  menuRange = { text: draft.value, start, end }
   editMenu.value = { x: event.clientX, y: event.clientY }
+}
+
+function onMenuEdit(): void {
+  if (!menuInput.value || menuRange?.text !== draft.value) return
+  const { start, end } = menuRange
+  menuRange = null
+  const text = menuInput.value.value.slice(bufferOffset(start), menuInput.value.selectionEnd)
+  replaceSelection(start, end, text)
+}
+
+function closeEditMenu(): void {
+  const buffer = menuInput.value
+  const all = buffer && !buffer.selectionStart && buffer.selectionEnd === buffer.value.length
+  editMenu.value = null
+  inputEl.value?.focus()
+  if (all) inputEl.value?.select()
 }
 </script>
 
 <template>
-  <div class="min-w-0 flex-1">
+  <div class="min-w-0">
     <div class="relative">
       <ComboboxRoot
         :open="active"
@@ -205,18 +327,22 @@ function onInputContext(event: MouseEvent): void {
         @pointerleave="onWalkLeave"
       >
         <label
-          class="relative flex h-(--chrome-control) min-w-0 flex-1 cursor-text items-center rounded border border-border bg-card px-1.5 transition-colors focus-within:border-ring @max-[28rem]:px-1"
+          class="relative flex h-(--chrome-control) min-w-0 cursor-text items-center rounded-l px-2"
         >
-          <Filter class="mr-1.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span class="relative flex h-full min-w-0 flex-1 overflow-hidden">
-            <ComboboxInput v-model="draft" as-child>
+            <ComboboxInput v-model="inlineText" as-child>
               <input
                 ref="inputEl"
-                :aria-label="t('cellMenu.filter')"
-                class="h-full min-w-0 flex-1 bg-transparent font-mono text-xs caret-foreground outline-none selection:bg-primary/30"
+                :aria-label="t('filter.wherePlaceholder')"
+                :placeholder="t('filter.wherePlaceholder')"
+                class="h-full min-w-0 flex-1 bg-transparent font-mono text-xs caret-foreground outline-none placeholder:text-muted-foreground selection:bg-primary/30"
                 :class="composing ? 'text-foreground' : 'text-transparent'"
                 spellcheck="false"
                 @keydown="onKeydown"
+                @keyup.left.right.home.end="onCaret"
+                @paste="pasteSql"
+                @copy="copySql"
+                @cut="copySql"
                 @input="onCaret"
                 @click="onCaret"
                 @focus="onFocus"
@@ -237,7 +363,7 @@ function onInputContext(event: MouseEvent): void {
               <span
                 v-for="(span, index) in highlightSegments"
                 :key="index"
-                :class="spanClass(span)"
+                :class="span.color"
                 >{{ span.text }}</span
               >
             </span>
@@ -307,12 +433,13 @@ function onInputContext(event: MouseEvent): void {
       </ComboboxRoot>
     </div>
 
+    <textarea ref="menuInput" hidden @input="onMenuEdit" />
     <UiEditMenu
-      :input="inputEl"
+      :input="menuInput"
       :open="!!editMenu"
       :x="editMenu?.x ?? 0"
       :y="editMenu?.y ?? 0"
-      @close="editMenu = null"
+      @close="closeEditMenu"
     />
   </div>
 </template>

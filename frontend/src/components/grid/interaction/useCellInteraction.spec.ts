@@ -1069,6 +1069,16 @@ describe('multi-column pick (ctrl+click)', () => {
     })
   })
 
+  it('keeps column shortcuts out of a filter dialog while the selection remains in the grid', () => {
+    const { grid, events } = focused()
+    grid.selectColumn(1)
+    const target = { closest: (selector: string) => selector.includes('[role="dialog"]') ? {} : null }
+    grid.columnKeydown(key('Delete', { target }))
+    grid.columnKeydown(key('Delete', { ctrlKey: true, target }))
+    expect(events.selectionClear).not.toHaveBeenCalled()
+    expect(events.rowDelete).not.toHaveBeenCalled()
+  })
+
   it('Ctrl+Delete under a pick deletes the loaded rows', () => {
     const { grid, events } = focused()
     grid.selectColumn(1)

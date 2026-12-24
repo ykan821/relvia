@@ -79,6 +79,9 @@ function tabTitle(tab: WorkspaceTab): string {
  *  connection). Ctrl+Tab cycles tabs, Shift reverses. */
 function onKeydown(event: KeyboardEvent): void {
   if (!(event.ctrlKey || event.metaKey)) return
+  // Reka also gives passive hover cards a dialog role. Keep shortcuts available
+  // there, but protect modal dialogs and filter drafts even in a nested portal.
+  if (document.querySelector('[data-filter-panel], [role="dialog"]:focus-within, [role="dialog"]:not([data-reka-popper-content-wrapper] *)')) return
   if (event.key === 'Tab') {
     const ids = workspace.tabs.map((tab) => tab.id)
     if (ids.length < 2) return

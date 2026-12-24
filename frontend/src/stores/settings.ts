@@ -29,7 +29,10 @@ const STORAGE_KEY = 'relvia.settings'
 
 const PAGE_SIZES = [200, 500, 1000] as const
 
+export type FilterMode = 'visual' | 'sql'
+
 interface PersistedState {
+  filterMode: FilterMode
   /** Rows per load; the server clamps at MaxPageLimit (1000). */
   pageSize: number
   nullStyle: NullStyle
@@ -52,6 +55,7 @@ interface PersistedState {
 
 function defaults(): PersistedState {
   return {
+    filterMode: 'visual',
     pageSize: 1000,
     nullStyle: 'italic-gray',
     rowStripe: false,
@@ -90,6 +94,7 @@ function loadPersisted(): PersistedState {
   try {
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '') as Partial<PersistedState>
     return {
+      filterMode: parsed.filterMode === 'sql' ? 'sql' : 'visual',
       pageSize: PAGE_SIZES.includes(parsed.pageSize as (typeof PAGE_SIZES)[number])
         ? (parsed.pageSize as number)
         : 1000,
@@ -122,6 +127,11 @@ export const useSettingsStore = defineStore('settings', {
       } catch {
         // storage unavailable — the session state stands in
       }
+    },
+
+    setFilterMode(mode: FilterMode): void {
+      this.filterMode = mode
+      this.persist()
     },
 
     setPageSize(size: number): void {

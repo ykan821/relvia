@@ -10,6 +10,7 @@
  */
 import { computed, reactive, nextTick, type Ref } from 'vue'
 import { insideStringLiteral } from './whereParser'
+import { parseTableSql } from './tableSql'
 import type { ColumnMeta } from '@/api/metadata'
 
 const OPERATORS = [
@@ -53,6 +54,7 @@ export function useWhereCompletion(options: {
   const completion = reactive({
     /** Identifier fragment under the caret ('' while inside strings). */
     word: '',
+    start: 0,
     /** Focus-on-empty opened the full column list. */
     forceOpen: false,
     /** Caret right after a known column → operator suggestions. */
@@ -61,17 +63,17 @@ export function useWhereCompletion(options: {
     inValue: false,
   })
 
-  const columnSet = computed(() => new Set(columns.value.map((column) => column.name)))
+  const columnSet = computed(() => new Set(columns.value.map((column) => column.name.toLowerCase())))
 
   /** Operator stage: caret right after a KNOWN column with no operator
    *  between that column and the caret (a bare word after an operator
    *  is a value being typed — no suggestions there). */
   function detectOperatorStage(before: string): boolean {
-    const identifier = /([A-Za-z_][A-Za-z0-9_]*|`[^`]+`)\s*$/.exec(before)
+    const identifier = /([A-Za-z_][A-Za-z0-9_]*|`(?:[^`]|``)+`)\s*$/.exec(before)
     if (!identifier) return false
-    const name = identifier[1].replace(/^`|`$/g, '')
-    if (OPERATOR_KEYWORDS.has(name.toUpperCase())) return false
-    if (!columnSet.value.has(name)) return false
+    const name = identifier[1].replace(/^`|`$/g, '').replaceAll('``', '`')
+    if (!identifier[1].startsWith('`') && OPERATOR_KEYWORDS.has(name.toUpperCase())) return false
+    if (!columnSet.value.has(name.toLowerCase())) return false
     const preceding = before.slice(0, identifier.index).trimEnd()
     const lastToken = preceding.split(/\s+/).pop() ?? ''
     return !/[=<>!,(]$/.test(lastToken)
@@ -104,20 +106,40 @@ export function useWhereCompletion(options: {
   function sync(event: Event): void {
     const el = event.target as HTMLInputElement
     const caret = el.selectionStart ?? 0
+    if (caret !== el.selectionEnd) {
+      reset()
+      return
+    }
     const before = el.value.slice(0, caret)
     const inString = insideStringLiteral(before)
-    const word = inString ? '' : /[`]?[A-Za-z_][A-Za-z0-9_]*$/.exec(before)?.[0] ?? ''
+    const fragment = inString ? '' : /[\p{L}_$][\p{L}\p{N}_$]*$/u.exec(before)?.[0] ?? ''
+    // Leave complete quoted identifiers intact, including spaces and escaped backticks.
+    if (fragment && el.value.includes('`')) {
+      for (const match of el.value.matchAll(/`(?:[^`]|``)*`/g)) {
+        if (match.index < caret && caret < match.index + match[0].length) {
+          reset()
+          return
+        }
+      }
+    }
+    // Clicking into a complete field must not duplicate its right half
+    // when the user accepts a suggestion.
+    const tail = fragment ? /^[\p{L}\p{N}_$]*/u.exec(el.value.slice(caret))?.[0] ?? '' : ''
+    const word = fragment + tail
+    completion.start = caret - fragment.length
     completion.word = word
-    if (word !== '') completion.forceOpen = false
-    const prefix = before.slice(0, caret - word.length).trimEnd()
+    if (el.value !== '') completion.forceOpen = false
+    const prefix = before.slice(0, completion.start).trimEnd()
     // A fragment right after an operator/comma/LIKE/IN/BETWEEN is a
     // VALUE being typed — suggesting columns there is noise, not help.
+    const sortComma = prefix.endsWith(',') && !!parseTableSql(draft.value.slice(0, prefix.length - 1), columns.value).order
     completion.inValue =
-      word !== '' && (/[=<>!,]$/.test(prefix) || /\b(LIKE|IN|BETWEEN)$/i.test(prefix))
+      word !== '' && !sortComma && (/[=<>!,]$/.test(prefix) || /\b(LIKE|IN|BETWEEN)$/i.test(prefix))
     // Operator stage: caret right after a known column, OR typing an
     // operator keyword that follows one (…date BETW…).
     completion.afterColumn =
-      !inString && !completion.inValue && detectOperatorStage(word === '' ? before : prefix)
+      !inString && !completion.inValue && detectOperatorStage(prefix) &&
+      !parseTableSql(prefix, columns.value).order
   }
 
   /** First focus on an empty input opens the full column list — the
@@ -126,8 +148,8 @@ export function useWhereCompletion(options: {
   function onFocus(event: FocusEvent): void {
     const el = event.target as HTMLInputElement
     if (el.value === '') {
+      reset()
       completion.forceOpen = true
-      completion.word = ''
     } else {
       sync(event)
     }
@@ -137,21 +159,33 @@ export function useWhereCompletion(options: {
    *  the session (Esc, blur, run, complete, text injection). */
   function reset(): void {
     completion.word = ''
+    completion.start = 0
     completion.forceOpen = false
     completion.afterColumn = false
+    completion.inValue = false
+    highlighted.value = null
+  }
+
+  function columnText(name: string): string {
+    const needsQuotes = draft.value[completion.start - 1] === '`' ||
+      !/^[A-Za-z_]\w*$/.test(name) || OPERATOR_KEYWORDS.has(name.toUpperCase()) ||
+      /^(ORDER|BY|ASC|DESC|WHERE|GROUP|LIMIT|FROM|KEY|INDEX|TABLE|VALUES|UPDATE|SET|DELETE|INSERT)$/i.test(name)
+    return needsQuotes ? '`' + name.replaceAll('`', '``') + '`' : name
   }
 
   /** Splice the pick over the typed fragment, then park the caret. */
   function pick(name: string, isOperator = false): void {
     const el = inputEl.value
     if (!el || (completion.word === '' && !completion.forceOpen && !isOperator)) return
-    const caret = el.selectionStart ?? 0
     // An operator picked with a fragment active (BETW → BETWEEN) must
     // replace the fragment, not append after it.
-    const start = caret - completion.word.length
-    const inserted = isOperator ? name + ' ' : name
+    let start = completion.start
+    const end = start + completion.word.length
+    const quoted = !isOperator && draft.value[start - 1] === '`'
+    if (quoted) start--
+    const inserted = isOperator ? name + ' ' : columnText(name)
     reset()
-    draft.value = draft.value.slice(0, start) + inserted + draft.value.slice(caret)
+    draft.value = draft.value.slice(0, start) + inserted + draft.value.slice(end)
     onSplice?.()
     void nextTick(() => {
       el.focus()
@@ -168,30 +202,25 @@ export function useWhereCompletion(options: {
    *  preventDefaults the keydown before it selects, so a key it
    *  already consumed never reaches this fallback as a run. */
   function onKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.isComposing) return
     if (
       event.key === 'Enter' &&
-      !event.defaultPrevented &&
       (!active.value || highlighted.value === null)
     ) {
       event.preventDefault()
       onRun()
       return
     }
-    if (event.key === 'Tab' && active.value) {
+    if (event.key === 'Tab' && !event.shiftKey && active.value) {
       const picked = completion.afterColumn
         ? operatorMatches.value.find((operator) => operator.insert === highlighted.value)?.insert
         : columnMatches.value.find((column) => column.name === highlighted.value)?.name
-      if (picked === undefined) return // no cursor — Tab keeps its native focus move
+      // An exact match leaves Tab free to move focus. It never runs.
+      if (picked === undefined || (completion.afterColumn ? picked : columnText(picked)) === completion.word) return
       event.preventDefault()
-      // Accept only when it would change the text — a fully typed
-      // name means the key wants to RUN, not "complete" into itself.
-      if (picked !== completion.word) {
-        pick(picked, completion.afterColumn)
-      } else {
-        onRun()
-      }
+      pick(picked, completion.afterColumn)
     }
   }
 
-  return { completion, active, operatorMatches, columnMatches, sync, onFocus, reset, pick, onKeydown }
+  return { completion, active, operatorMatches, columnMatches, columnText, sync, onFocus, reset, pick, onKeydown }
 }
