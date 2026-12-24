@@ -150,6 +150,12 @@ const expandedSchemas = ref(new Set<string>())
 const expandedTables = ref(new Set<string>())
 
 const category = ref(new Map<string, TableName['kind']>())
+const planned = [
+  { icon: CodeXml, label: 'schemaTree.procedures' },
+  { icon: SquareFunction, label: 'schemaTree.functions' },
+  { icon: Zap, label: 'structure.tabs.triggers' },
+  { icon: CalendarClock, label: 'schemaTree.events' },
+] as const
 const categories = [
   { kind: 'table', icon: LayoutGrid, label: 'search.tables' },
   { kind: 'view', icon: Eye, label: 'schemaTree.views' },
@@ -2420,16 +2426,11 @@ function openExportFromMenu(): void {
                     <component :is="item.icon" class="size-4" />
                   </button>
                   <button
-                    v-for="item in [
-                      { icon: CodeXml, label: 'schemaTree.procedures' },
-                      { icon: SquareFunction, label: 'schemaTree.functions' },
-                      { icon: Zap, label: 'structure.tabs.triggers' },
-                      { icon: CalendarClock, label: 'schemaTree.events' },
-                    ]"
+                    v-for="item in planned"
                     :key="item.label"
                     type="button"
                     disabled
-                    :title="t(item.label)"
+                    :title="t(item.label) + ' · ' + t('editorMenu.planned')"
                     :aria-label="t(item.label)"
                     class="flex size-6 shrink-0 items-center justify-center text-muted-foreground opacity-40"
                   >

@@ -117,7 +117,7 @@
 |---|---|---|---|
 | 顶部菜单栏 | `30px` | `--chrome-menu: 1.875rem` | 固定档；纯图标开关按钮取 `24×24px` |
 | 底部状态栏 | `24px` | `h-6`（`1.5rem`） | 固定档 |
-| 左侧导航 Rail | `34px`（宽） | `--chrome-rail: 2.125rem` | 常驻左缘，宽度不随控件密度变化。活动项以 `bg-accent` 底色和左侧 `2px` `bg-primary` 竖条指示 |
+| 左侧导航 Rail | `34px`（宽） | `--chrome-rail: 2.125rem` | 常驻左缘，宽度不随控件密度变化。按钮宽度为 `28px`，高度为 `28px` 且不低于 `--chrome-control`，三档密度下分别为 `28 / 28 / 30px`。活动项以 `bg-accent` 底色和左侧 `2px` `bg-primary` 竖条指示 |
 | 中间单行 chrome | `34px` | `--chrome-row`（`calc(var(--chrome-height) + 0.375rem)`，`2.125rem`） | 同级相邻横向条共用此档 |
 | 行内控件 | `26px` | `--chrome-control`（`calc(var(--chrome-height) - 0.125rem)`，`1.625rem`） | 按钮、输入框、子页签、ghost 下拉；同一控件族必须同档 |
 | 辅助控件档 | `24px` | `h-6`（`1.5rem`） | 微型嵌入面：浮层行内编辑、行内小输入、2xs 下拉、行内小按钮；同一控件族必须同档 |
