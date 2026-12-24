@@ -964,11 +964,11 @@ const visibleRows = computed<TreeRow[]>(() => {
 })
 
 // --- virtual window ---
-const PAD_TOP_REM = 0.3125 // py-1.25
+const TREE_GAP_REM = 5 / SCALE_BASE_PX
 
 const rootFontSizePx = computed(() => (Number(uiScale.value) / 100) * SCALE_BASE_PX)
 const rowHeightPx = computed(() => (densityRowHeight.value - 2) * rootFontSizePx.value / SCALE_BASE_PX)
-const padTopPx = computed(() => PAD_TOP_REM * rootFontSizePx.value)
+const padTopPx = computed(() => TREE_GAP_REM * rootFontSizePx.value)
 const contentHeightPx = computed(() => visibleRows.value.length * rowHeightPx.value)
 
 function rowAt(y: number): number {
@@ -2328,6 +2328,7 @@ function openExportFromMenu(): void {
     <div
       ref="treeScroll"
       role="tree"
+      :style="{ '--tree-gap': TREE_GAP_REM + 'rem' }"
       class="relative isolate flex-1 overflow-auto text-tree tabular-nums outline-none"
       tabindex="0"
       :data-keyboard="keyboardFocus"
@@ -2346,7 +2347,7 @@ function openExportFromMenu(): void {
            in Chromium/WebView2, padding-top on the scroll container insets
            sticky top: 0 by that padding, leaving a gap below the search
            bar. -->
-      <div role="none" class="py-1.25 pr-1">
+      <div role="none" class="py-(--tree-gap) pr-1">
         <!-- The spacer owns the scroll height; the window mounts the visible
              rows plus any scrolled-out pinned ancestors. Non-pinnable rows sit
              at their computed offsets; connection, schema and table rows render inside
@@ -2366,7 +2367,7 @@ function openExportFromMenu(): void {
                 :id="dataRowKey(row.level, row.key)"
                 :aria-level="row.depth + 1"
                 :style="stickyRowStyle(row)"
-                class="tree-pin-row pointer-events-auto sticky flex items-center gap-1.25 px-0.5 text-left group cursor-pointer"
+                class="tree-pin-row pointer-events-auto sticky flex items-center gap-(--tree-gap) px-0.5 text-left group cursor-pointer"
                 :class="rowPinClass(stuck)"
                 :aria-expanded="expandedConnections.has(row.key) || connectionHasHits(row.connectionId)"
                 :aria-selected="isSelectedNode('connection', row.key)"
@@ -2428,7 +2429,7 @@ function openExportFromMenu(): void {
                 :id="dataRowKey(row.level, row.key)"
                 :aria-level="row.depth + 1"
                 :style="stickyRowStyle(row)"
-                class="tree-pin-row pointer-events-auto sticky z-10 flex items-center gap-1.25 px-0.5 text-left group cursor-pointer"
+                class="tree-pin-row pointer-events-auto sticky z-10 flex items-center gap-(--tree-gap) px-0.5 text-left group cursor-pointer"
                 :class="rowPinClass(stuck)"
                 :aria-expanded="schemaRenderOpen(row.connectionId, row.schema)"
                 :aria-selected="isSelectedNode('schema', row.key)"
@@ -2481,7 +2482,7 @@ function openExportFromMenu(): void {
               :aria-selected="isSelectedNode(row.level, row.key)"
               :title="row.kind ? t(row.label) : t(row.label) + ' · ' + t('editorMenu.planned')"
               :style="rowStyle(index)"
-              class="absolute flex items-center gap-1.25 px-0.5 text-left text-muted-foreground aria-selected:bg-accent"
+              class="absolute flex items-center gap-(--tree-gap) px-0.5 text-left text-muted-foreground aria-selected:bg-accent"
               :class="row.disabled ? 'opacity-50' : queryActive ? '' : 'cursor-pointer hover:bg-foreground/5'"
               @click="!row.disabled && !queryActive && selectNode(row)"
               @dblclick="chooseSection(row)"
@@ -2516,7 +2517,7 @@ function openExportFromMenu(): void {
                 :id="dataRowKey(row.level, row.key)"
                 :aria-level="row.depth + 1"
                 :style="stickyRowStyle(row)"
-                class="tree-pin-row pointer-events-auto sticky flex items-center gap-1.25 px-0.5 text-left group cursor-pointer aria-[current=page]:text-(--label-accent)"
+                class="tree-pin-row pointer-events-auto sticky flex items-center gap-(--tree-gap) px-0.5 text-left group cursor-pointer aria-[current=page]:text-(--label-accent)"
                 :class="rowPinClass(stuck)"
                 :aria-expanded="!queryActive && expandedTables.has(row.key)"
                 :aria-current="row.key === activeTableKey ? 'page' : undefined"
@@ -2584,7 +2585,7 @@ function openExportFromMenu(): void {
               v-else-if="row.level === 'status'"
               :id="dataRowKey(row.level, row.key)"
               :style="rowStyle(index)"
-              class="absolute flex items-center gap-1.25 px-0.5 text-2xs text-muted-foreground"
+              class="absolute flex items-center gap-(--tree-gap) px-0.5 text-2xs text-muted-foreground"
               role="status"
             >
               <span class="h-full w-4 shrink-0 border-r border-border/65" aria-hidden="true" />
@@ -2620,7 +2621,7 @@ function openExportFromMenu(): void {
               :aria-level="row.depth + 1"
               :style="rowStyle(index)"
               :aria-selected="isSelectedNode(row.level, row.key)"
-              class="absolute flex cursor-pointer items-center gap-1.25 rounded-r px-0.5 aria-selected:bg-accent hover:bg-foreground/5"
+              class="absolute flex cursor-pointer items-center gap-(--tree-gap) rounded-r px-0.5 aria-selected:bg-accent hover:bg-foreground/5"
               @click="selectNode(row)"
             >
               <span class="h-full w-4 shrink-0 border-r border-border/65" aria-hidden="true" />
@@ -2638,7 +2639,7 @@ function openExportFromMenu(): void {
               :id="dataRowKey(row.level, row.key)"
               :aria-level="row.depth + 1"
               :style="rowStyle(index)"
-              class="absolute flex items-center gap-1.25 rounded-r px-0.5 text-left group cursor-pointer"
+              class="absolute flex items-center gap-(--tree-gap) rounded-r px-0.5 text-left group cursor-pointer"
               :class="isSelectedNode('column', row.key) ? 'bg-accent/80' : 'hover:bg-foreground/5'"
               :aria-selected="isSelectedNode('column', row.key)"
               :aria-describedby="columnDetails?.row.key === row.key ? detailsId : undefined"

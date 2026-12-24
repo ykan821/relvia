@@ -16,12 +16,12 @@ const { t } = useI18n()
 
 <template>
   <nav
-    class="flex w-(--chrome-rail) shrink-0 flex-col items-center gap-1 border-r border-border bg-card pt-0.75"
+    class="flex w-(--chrome-rail) shrink-0 flex-col items-center gap-1 border-r border-border bg-card"
     :aria-label="t('rail.label')"
   >
     <button
       type="button"
-      class="relative flex size-7 min-h-(--chrome-control) shrink-0 rounded cursor-pointer items-center justify-center transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/50"
+      class="relative flex size-(--rail-button-size) min-h-(--chrome-control) shrink-0 rounded cursor-pointer items-center justify-center transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/50"
       :class="databaseOpen ? 'bg-(--active-tint) text-(--label-accent)' : 'text-muted-foreground'"
       :aria-pressed="databaseOpen"
       :aria-label="t('rail.database')"
@@ -46,13 +46,13 @@ const { t } = useI18n()
       disabled
       :title="t(item.label) + ' · ' + t('editorMenu.planned')"
       :aria-label="t(item.label)"
-      class="flex size-7 min-h-(--chrome-control) shrink-0 items-center justify-center text-muted-foreground opacity-50"
+      class="flex size-(--rail-button-size) min-h-(--chrome-control) shrink-0 items-center justify-center text-muted-foreground opacity-50"
     >
       <component :is="item.icon" class="size-3.75" />
     </button>
     <button
       type="button"
-      class="flex size-7 min-h-(--chrome-control) shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:inset-ring focus-visible:inset-ring-ring"
+      class="flex size-(--rail-button-size) min-h-(--chrome-control) shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:inset-ring focus-visible:inset-ring-ring"
       :title="t('menuItems.view.relations')"
       :aria-label="t('menuItems.view.relations')"
       @click="emit('open-canvas')"
@@ -61,3 +61,10 @@ const { t } = useI18n()
     </button>
   </nav>
 </template>
+
+<style scoped>
+nav {
+  --rail-button-size: 1.75rem;
+  padding-top: calc((var(--chrome-rail) - var(--rail-button-size)) / 2);
+}
+</style>
