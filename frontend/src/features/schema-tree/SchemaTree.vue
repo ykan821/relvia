@@ -45,7 +45,6 @@ import {
   Trash2,
   Unplug,
 } from 'lucide-vue-next'
-import UiScrollStrip from '@/components/ui/UiScrollStrip.vue'
 import UiDetailsPopover from '@/components/ui/UiDetailsPopover.vue'
 import UiColumnDetails from '@/components/ui/UiColumnDetails.vue'
 import UiDriverIcon from '@/components/ui/UiDriverIcon.vue'
@@ -172,6 +171,14 @@ const categories = [
   { kind: 'view', icon: Eye, label: 'schemaTree.views' },
 ] as const
 
+function iconTone(icon: typeof LayoutGrid): string {
+  if (icon === LayoutGrid || icon === CodeXml) return 'text-(--icon-table)'
+  if (icon === Eye || icon === SquareFunction) return 'text-(--icon-view)'
+  if (icon === CalendarClock || icon === Link2) return 'text-primary'
+  if (icon === Zap) return 'text-(--icon-db) fill-current'
+  return 'text-muted-foreground'
+}
+
 // Browser refresh continues the same tab session, so the expansion
 // state persists in sessionStorage — per-tab by platform semantics: a
 // fresh tab and the desktop shell's launch start clean, which keeps
@@ -280,7 +287,7 @@ type Section = typeof sections[number]['key']
 type SectionState = {
   connectionId: string
   schema: string
-  active: Section
+  expanded: Set<Section>
   loading: boolean
   error: string
   denied: boolean
@@ -308,30 +315,27 @@ function sectionDisabled(state: SectionState | undefined, key: Section): boolean
   return key !== 'fields' && !state?.memberDetails?.[key].length
 }
 
-function chooseSection(row: Extract<TreeRow, { level: 'category' }>): void {
-  if (!row.kind || row.disabled || queryActive.value) return
+function chooseSection(row: Extract<TreeRow, { level: 'category' | 'sections' }>): void {
+  if (row.disabled || queryActive.value) return
+  selectNode(row)
+  if (row.open) anchorCollapsedBranch(row.level, row.key)
+  if (row.level === 'sections') {
+    if (row.open) row.state?.expanded.delete(row.kind)
+    else row.state?.expanded.add(row.kind)
+    return
+  }
+  if (!row.kind) return
   const key = schemaKey(row.connectionId, row.schema)
   const opened = expandedCategories(key)
-  if (row.open) {
-    anchorCollapsedBranch(row.level, row.key)
-    opened.delete(row.kind)
-  } else {
-    opened.add(row.kind)
-  }
+  if (row.open) opened.delete(row.kind)
+  else opened.add(row.kind)
   category.value.set(key, opened)
-  selectNode(row)
-}
-
-function chooseMember(row: Extract<TreeRow, { level: 'sections' }>, key: Section): void {
-  if (!row.state || sectionDisabled(row.state, key)) return
-  row.state.active = key
-  selectNode(row)
 }
 
 async function loadSections(connectionId: string, schema: string, table: string): Promise<void> {
   const key = sectionKey(connectionId, schema, table)
   if (!sectionsByTable.value.has(key)) {
-    sectionsByTable.value.set(key, { connectionId, schema, active: 'fields', loading: false, error: '', denied: false })
+    sectionsByTable.value.set(key, { connectionId, schema, expanded: new Set<Section>(['fields']), loading: false, error: '', denied: false })
   }
   const state = sectionsByTable.value.get(key)!
   if (state.loading || state.memberDetails || state.denied) return
@@ -416,7 +420,7 @@ type TreeLevel = TreeRow['level']
  *  "a.b" re-parses as table "a" + "b"), so reveal must never recover
  *  the path from the key. */
 type SelectedNode =
-  | { level: 'category'; key: string; connectionId: string; schema: string }
+  | { level: 'category' | 'sections'; key: string; connectionId: string; schema: string }
   | { level: 'member'; key: string; connectionId: string; schema: string; table: string }
   | { level: 'connection'; key: string }
   | { level: 'schema'; key: string; connectionId: string; schema: string }
@@ -430,7 +434,7 @@ const selectedNode = ref<SelectedNode | null>(null)
 let pickedDuringSearch = false
 
 function selectNode(selection: SelectedNode | TreeRow): void {
-  if (selection.level === 'sections' || selection.level === 'status') {
+  if (selection.level === 'status') {
     const { connectionId, schema, table } = selection
     selection = { level: 'table', key: tableKey(connectionId, schema, table), connectionId, schema, table }
   }
@@ -821,7 +825,7 @@ function visibleTables(connectionId: string, schemaName: string): TableName[] {
 // render source and the track the arrows walk against.
 
 type TreeRow =
-  | { level: 'sections'; key: string; connectionId: string; schema: string; table: string; depth: number; state?: SectionState }
+  | { level: 'sections'; key: string; connectionId: string; schema: string; table: string; depth: number; state?: SectionState; kind: Section; label: string; icon: typeof Columns3; open: boolean; disabled: boolean }
   | { level: 'status'; key: string; connectionId: string; schema: string; table: string; depth: number; state: SectionState }
   | { level: 'member'; key: string; connectionId: string; schema: string; table: string; depth: number; name: string; detail: () => string; icon: typeof ListOrdered }
   | { level: 'connection'; key: string; connectionId: string; depth: number; meta: ConnConfig }
@@ -879,33 +883,39 @@ const visibleRows = computed<TreeRow[]>(() => {
           if (queryActive.value || !expandedTables.value.has(tableRowKey)) continue
           const columns = columnsByTable.value[tableRowKey]
           if (!columns) continue
-          if (table.kind === 'table' && connection.driver === 'mysql') {
-            const key = sectionKey(connection.id, schema.name, table.name)
-            const state = sectionsByTable.value.get(key)
-            const path = { connectionId: connection.id, schema: schema.name, table: table.name, depth: 4 }
-            rows.push({ ...path, level: 'sections', key, state })
-            // A failed group lookup does not invalidate the columns. Keep
-            // the status row in place during a retry so fields stay put.
-            if (state?.error) rows.push({ ...path, level: 'status', key, state })
-            if (state && state.active !== 'fields') {
-              const icon = sections.find((section) => section.key === state.active)!.icon
-              for (const { name, detail } of state.memberDetails?.[state.active] ?? []) {
-                rows.push({ ...path, level: 'member', key: JSON.stringify([key, state.active, name]), name, detail, icon })
+          const path = { connectionId: connection.id, schema: schema.name, table: table.name }
+          const grouped = table.kind === 'table' && connection.driver === 'mysql'
+          const key = sectionKey(connection.id, schema.name, table.name)
+          const state = grouped ? sectionsByTable.value.get(key) : undefined
+          for (const section of sections) {
+            if (!grouped && section.key !== 'fields') break
+            const disabled = sectionDisabled(state, section.key)
+            const open = !disabled && (state?.expanded.has(section.key) ?? section.key === 'fields')
+            if (grouped) {
+              rows.push({
+                ...path, level: 'sections', depth: 4, key: JSON.stringify([key, section.key]),
+                kind: section.key, icon: section.icon, label: `structure.tabs.${section.key}`,
+                state, open, disabled,
+              })
+            }
+            if (!open) continue
+            if (section.key === 'fields') {
+              for (const column of columns) {
+                rows.push({
+                  ...path, level: 'column', depth: grouped ? 5 : 4,
+                  key: columnKey(connection.id, schema.name, table.name, column.name), meta: column,
+                })
               }
-              continue
+            } else {
+              for (const { name, detail } of state?.memberDetails?.[section.key] ?? []) {
+                rows.push({
+                  ...path, level: 'member', depth: 5, key: JSON.stringify([key, section.key, name]),
+                  name, detail, icon: section.icon,
+                })
+              }
             }
           }
-          for (const column of columns) {
-            rows.push({
-              level: 'column',
-              key: columnKey(connection.id, schema.name, table.name, column.name),
-              connectionId: connection.id,
-              schema: schema.name,
-              table: table.name,
-              meta: column,
-              depth: 4,
-            })
-          }
+          if (state?.error) rows.push({ ...path, level: 'status', depth: 4, key, state })
         }
       }
       if (!queryActive.value && connection.driver === 'mysql') {
@@ -922,35 +932,18 @@ const visibleRows = computed<TreeRow[]>(() => {
 })
 
 // --- virtual window ---
-// Section controls occupy a taller slot. All offsets scale with the UI.
-const SECTION_HEIGHT_REM = 2.5
 const ROW_HEIGHT_REM = 1.625
 const PAD_TOP_REM = 0.25 // py-1
 
 const rootFontSizePx = computed(() => (Number(uiScale.value) / 100) * SCALE_BASE_PX)
 const rowHeightPx = computed(() => ROW_HEIGHT_REM * rootFontSizePx.value)
 const padTopPx = computed(() => PAD_TOP_REM * rootFontSizePx.value)
-const offsets = computed(() => {
-  const tops = [0]
-  for (const row of visibleRows.value) {
-    const height = row.level === 'sections' ? SECTION_HEIGHT_REM : ROW_HEIGHT_REM
-    tops.push(tops[tops.length - 1] + height * rootFontSizePx.value)
-  }
-  return tops
-})
-const contentHeightPx = computed(() => offsets.value[visibleRows.value.length])
+const contentHeightPx = computed(() => visibleRows.value.length * rowHeightPx.value)
 
 function rowAt(y: number): number {
-  const tops = offsets.value
-  let lo = 0
-  let hi = tops.length
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1
-    if (tops[mid] <= y) lo = mid + 1
-    else hi = mid
-  }
-  return lo - 1
+  return Math.floor(y / rowHeightPx.value)
 }
+
 // Temporary tail appended when collapsing a pinned branch near the
 // bottom so the row stays under the pointer instead of dropping to
 // the viewport floor; reclaimed as the user scrolls up or expands.
@@ -1006,7 +999,7 @@ const windowRange = computed<{ start: number; end: number }>((prev) => {
 const pinModel = computed(() => buildPinModel(visibleRows.value.map((row) => row.depth)))
 
 const pinLayout = computed(() =>
-  pinnedLayout(pinModel.value, rowHeightPx.value, scrollTopPx.value - padTopPx.value, offsets.value, rowAt, 3),
+  pinnedLayout(pinModel.value, rowHeightPx.value, scrollTopPx.value - padTopPx.value, undefined, undefined, 3),
 )
 
 interface PinEntry {
@@ -1070,7 +1063,9 @@ watch(mountedRows, (rows) => {
     }
   }
   for (const { row } of rows) {
-    if (row.level === 'sections' && !row.state) void loadSections(row.connectionId, row.schema, row.table)
+    if (row.level === 'sections' && !row.state) {
+      void loadSections(row.connectionId, row.schema, row.table)
+    }
   }
 })
 
@@ -1086,16 +1081,16 @@ function onTreeScroll(): void {
 function pinWrapperStyle(row: TreeRow, index: number): Record<string, string> {
   const end = pinModel.value.nextShallow[index] ?? index + 1
   return {
-    top: `${offsets.value[index]}px`,
+    top: `${index * rowHeightPx.value}px`,
     '--row-indent': `calc(${row.depth} * var(--tree-indent))`,
     left: 'var(--row-indent)',
     right: '0',
-    height: `${offsets.value[end] - offsets.value[index]}px`,
+    height: `${(end - index) * rowHeightPx.value}px`,
     zIndex: String(4 - row.depth),
   }
 }
 
-/** Only node rows occupy sticky slots. Both strips scroll with the list. */
+/** Only node rows occupy sticky slots. Group nodes scroll with the list. */
 function stickyRowStyle(row: TreeRow): Record<string, string> {
   return {
     top: `${Math.min(row.depth, 2) * rowHeightPx.value}px`,
@@ -1103,15 +1098,13 @@ function stickyRowStyle(row: TreeRow): Record<string, string> {
   }
 }
 
-// Table actions and child rows share one branch line. The icon centers
-// align even when the sidebar is too narrow for full-width group buttons.
 function rowStyle(index: number): Record<string, string> {
   return {
-    top: `${offsets.value[index]}px`,
+    top: `${index * rowHeightPx.value}px`,
     '--row-indent': `calc(${visibleRows.value[index].depth} * var(--tree-indent))`,
     left: 'var(--row-indent)',
     right: '0',
-    height: `${offsets.value[index + 1] - offsets.value[index]}px`,
+    height: `${rowHeightPx.value}px`,
   }
 }
 
@@ -1145,7 +1138,8 @@ onBeforeUnmount(() => heightObserver?.disconnect())
 // count as results and participate in keyboard navigation.
 const walkRows = computed<TreeRow[]>(() => {
   const pattern = namePattern.value
-  if (!pattern) return visibleRows.value.filter((row) => row.level !== 'sections' && row.level !== 'status' && !(row.level === 'category' && row.disabled))
+  if (!pattern) return visibleRows.value.filter((row) => row.level !== 'status' &&
+    !((row.level === 'category' || row.level === 'sections') && row.disabled))
   return visibleRows.value.filter((row) => {
     if (!connectionHasHits(row.connectionId)) return false
     return row.level === 'table' || (row.level === 'schema' && pattern.test(row.schema))
@@ -1228,7 +1222,6 @@ function revealRow(level: TreeLevel, key: string, mode: ScrollMode = 'nearest'):
       rowHeightPx.value,
       mode,
       topInset,
-      offsets.value[index],
     ) + padTopPx.value
   el.scrollTop = Math.max(0, next)
   // The assignment clamps against the content; read the real value back
@@ -1681,14 +1674,14 @@ function anchorCollapsedBranch(level: TreeLevel, key: string): void {
   scrollTopPx.value = el.scrollTop
   if (el.clientHeight > 0) viewportHeightPx.value = el.clientHeight
   const entry = pinLayout.value.rows.find((row) => row.index === index && row.stuck)
-  const lift = entry ? entry.top - offsets.value[index] : 0
+  const lift = entry ? entry.top - index * rowHeightPx.value : 0
   if (lift > 0) {
     el.scrollTop = Math.max(0, el.scrollTop - lift)
     scrollTopPx.value = el.scrollTop
   }
   const removed = Math.max(0, (pinModel.value.nextShallow[index] ?? index + 1) - (index + 1))
   if (removed === 0) return
-  const removedHeight = offsets.value[index + 1 + removed] - offsets.value[index] - rowHeightPx.value
+  const removedHeight = removed * rowHeightPx.value
   const nextNaturalHeight = contentHeightPx.value - removedHeight + 2 * padTopPx.value
   collapseTailPx.value = collapseTailHeight(
     scrollTopPx.value,
@@ -2428,7 +2421,8 @@ function openExportFromMenu(): void {
             </div>
 
             <div
-              v-else-if="row.level === 'category'"
+              v-else-if="row.level === 'category' || row.level === 'sections'"
+              :aria-busy="row.level === 'sections' && row.kind !== 'fields' && row.state?.loading"
               :id="dataRowKey(row.level, row.key)"
               role="treeitem"
               :aria-level="row.depth + 1"
@@ -2437,14 +2431,26 @@ function openExportFromMenu(): void {
               :aria-selected="isSelectedNode(row.level, row.key)"
               :title="row.kind ? t(row.label) : t(row.label) + ' · ' + t('editorMenu.planned')"
               :style="rowStyle(index)"
-              class="absolute flex items-center gap-1 px-0.5 text-left text-muted-foreground"
+              class="absolute flex items-center gap-1 px-0.5 text-left text-muted-foreground aria-selected:bg-accent"
               :class="row.disabled ? 'opacity-50' : queryActive ? '' : 'cursor-pointer hover:bg-foreground/5'"
-              @click="chooseSection(row)"
+              @click="!row.disabled && !queryActive && selectNode(row)"
+              @dblclick="chooseSection(row)"
             >
-              <span class="flex size-4 shrink-0 items-center justify-center">
-                <ChevronRight v-if="!row.disabled" class="size-3" :class="{ 'rotate-90': row.open }" />
+              <span
+                v-if="!row.disabled"
+                class="relative -m-0.5 flex size-5 shrink-0 items-center justify-center before:pointer-events-none before:absolute before:inset-0.5 before:rounded hover:before:bg-foreground/5"
+                :class="queryActive ? 'pointer-events-none' : 'cursor-pointer'"
+                @click.stop="chooseSection(row)"
+                @dblclick.stop
+              >
+                <ChevronRight class="size-3 transition-transform" :class="{ 'rotate-90': row.open }" />
               </span>
-              <component :is="row.icon" class="size-4 shrink-0" />
+              <span v-else class="size-4 shrink-0" />
+              <component
+                :is="row.icon"
+                class="size-4 shrink-0"
+                :class="!row.disabled && iconTone(row.icon)"
+              />
               <span class="truncate">{{ t(row.label) }}</span>
             </div>
 
@@ -2496,7 +2502,7 @@ function openExportFromMenu(): void {
                   class="size-4 shrink-0 animate-spin text-muted-foreground"
                 />
                 <ScanEye v-else-if="row.meta.kind === 'view'" class="size-4 shrink-0 text-(--icon-view)" />
-                <TableIcon v-else class="size-4 shrink-0 text-(--icon-table) saturate-60" />
+                <TableIcon v-else class="size-4 shrink-0 text-(--icon-table) fill-current/14" />
                 <span class="truncate" :title="row.table">
                   <span
                     v-for="(part, pi) in nameParts(row.table, highlightPattern)"
@@ -2525,56 +2531,18 @@ function openExportFromMenu(): void {
             </div>
 
             <div
-              v-else-if="row.level === 'sections'"
-              role="group"
-              :aria-label="row.table"
-              :aria-busy="row.state?.loading"
-              :id="dataRowKey(row.level, row.key)"
-              :style="rowStyle(index)"
-              class="absolute flex items-center gap-px pb-2 pl-1.5 before:absolute before:inset-x-0 before:top-0.5 before:bottom-1.5 before:border-b before:border-l before:border-l-border before:border-b-foreground/15 before:pointer-events-none"
-              @mousedown.stop
-              @focusin="selectNode(row)"
-              @keydown.enter.stop
-              @keydown.space.stop
-              @keydown.esc.stop="treeScroll?.focus()"
-              @keydown.down="treeScroll?.focus()"
-              @keydown.up="treeScroll?.focus()"
-            >
-              <UiScrollStrip :active="row.state?.active">
-                <button
-                  v-for="section in sections"
-                  :key="section.key"
-                  type="button"
-                  :title="t(`structure.tabs.${section.key}`)"
-                  :aria-label="t(`structure.tabs.${section.key}`)"
-                  :aria-pressed="(row.state?.active ?? 'fields') === section.key"
-                  :tabindex="(row.state?.active ?? 'fields') === section.key ? 0 : -1"
-                  :disabled="sectionDisabled(row.state, section.key)"
-                  class="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent focus-visible:inset-ring focus-visible:inset-ring-ring disabled:cursor-default disabled:opacity-40 aria-pressed:bg-accent aria-pressed:text-primary"
-                  @click="chooseMember(row, section.key)"
-                >
-                  <component
-                    :is="section.icon"
-                    class="size-4"
-                    :class="{
-                      'text-info-text': section.key === 'foreignKeys',
-                      'text-(--icon-db) fill-current': section.key === 'triggers',
-                    }"
-                  />
-                </button>
-              </UiScrollStrip>
-            </div>
-            <div
               v-else-if="row.level === 'status'"
               :id="dataRowKey(row.level, row.key)"
               :style="rowStyle(index)"
-              class="absolute flex items-center gap-1 border-l border-border/65 pl-2 pr-1 text-2xs text-muted-foreground"
+              class="absolute flex items-center gap-1 px-0.5 text-2xs text-muted-foreground"
               role="status"
             >
+              <span class="h-full w-4 shrink-0 border-r border-border/65" aria-hidden="true" />
               <template v-if="row.state.loading">
-                <Loader2 class="size-3 animate-spin" />{{ t('schemaTree.loading') }}
+                <Loader2 class="size-4 shrink-0 animate-spin" />{{ t('schemaTree.loading') }}
               </template>
               <template v-else>
+                <span class="size-4 shrink-0" aria-hidden="true" />
                 <span class="truncate text-error-text" :title="row.state.error">{{ row.state.error }}</span>
                 <button
                   v-if="!row.state.denied"
@@ -2602,10 +2570,15 @@ function openExportFromMenu(): void {
               :aria-level="row.depth + 1"
               :style="rowStyle(index)"
               :aria-selected="isSelectedNode(row.level, row.key)"
-              class="absolute flex cursor-pointer items-center gap-1 rounded-r border-l border-border/65 pl-2 pr-1 aria-selected:bg-accent hover:bg-foreground/5"
+              class="absolute flex cursor-pointer items-center gap-1 rounded-r px-0.5 aria-selected:bg-accent hover:bg-foreground/5"
               @click="selectNode(row)"
             >
-              <component :is="row.icon" class="size-4 shrink-0 text-muted-foreground" />
+              <span class="h-full w-4 shrink-0 border-r border-border/65" aria-hidden="true" />
+              <component
+                :is="row.icon"
+                class="size-4 shrink-0"
+                :class="iconTone(row.icon)"
+              />
               <span class="truncate">{{ row.name }}</span>
             </div>
             <!-- Column type and key membership are independent. -->
@@ -2615,7 +2588,7 @@ function openExportFromMenu(): void {
               :id="dataRowKey(row.level, row.key)"
               :aria-level="row.depth + 1"
               :style="rowStyle(index)"
-              class="absolute flex items-center gap-1 rounded-r border-l border-border/65 pl-2 pr-1 text-left group cursor-pointer"
+              class="absolute flex items-center gap-1 rounded-r px-0.5 text-left group cursor-pointer"
               :class="isSelectedNode('column', row.key) ? 'bg-accent/80' : 'hover:bg-foreground/5'"
               :aria-selected="isSelectedNode('column', row.key)"
               :aria-describedby="columnDetails?.row.key === row.key ? detailsId : undefined"
@@ -2624,12 +2597,13 @@ function openExportFromMenu(): void {
               @contextmenu.prevent="onRowContext(row, $event)"
               @dragstart="onRowDragStart($event, row)"
             >
+              <span class="h-full w-4 shrink-0 border-r border-border/65" aria-hidden="true" />
               <UiColumnTypeIcon :type="row.meta.type" />
               <span class="truncate" :title="row.meta.name">{{ row.meta.name }}</span>
               <KeyRound v-if="row.meta.is_primary" class="size-3.5 shrink-0 text-(--icon-db)" aria-label="PK" />
               <Link2
                 v-if="foreignKeyOf(tableKey(row.connectionId, row.schema, row.table), row.meta.name)"
-                class="size-3.5 shrink-0 text-info-text"
+                class="size-3.5 shrink-0 text-primary"
                 aria-label="FK"
               />
               <span
@@ -2893,11 +2867,6 @@ function openExportFromMenu(): void {
   &::before {
     right: 100%;
     width: var(--row-indent);
-  }
-
-  /* The branch line is a one-pixel border outside the child's padding box. */
-  &[aria-level='4']::before {
-    width: calc(var(--row-indent) + 1px);
   }
 
   &::after {
