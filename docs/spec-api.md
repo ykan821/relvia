@@ -84,7 +84,7 @@ HTTP 状态只承载传输层语义：`4xx/5xx` 携带 `rpc.forbidden` / `rpc.un
 | OrderTerm | column, dir（asc / desc） |
 | Page | offset, limit, mode?（last） |
 | Cursor | columns, values |
-| Result | columns（ResultColumn[]）, rows, total?, page, elapsed_ms, truncated?, sql? |
+| Result | columns（ResultColumn[]）, rows, total?, page, elapsed_ms, truncated?, has_more?, sql? |
 | ResultColumn | name, type, nullable |
 | SqlRequest | conn_id, schema?, sql, row_cap?, query_id? |
 

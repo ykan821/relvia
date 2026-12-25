@@ -28,6 +28,8 @@ export interface QueryResult {
   sql?: string
   /** Free-SQL results stop at the row cap; the statement had more. */
   truncated?: boolean
+  /** True when another page exists beyond this bounded page (LIMIT+1 probe). */
+  has_more?: boolean
 }
 
 export interface Cursor {

@@ -83,7 +83,14 @@ func (conn *Conn) Query(ctx context.Context, spec domain.QuerySpec) (domain.Resu
 		spec.IncludeTotal = false // total already paid for; no second COUNT
 	}
 
-	query, args, err := buildSelect(spec, where, args, limit, offset)
+	// Probe one row past the page limit so the driver knows whether
+	// another page exists without a separate COUNT(*); keep the readout
+	// SQL at the requested page limit so it matches the returned rows.
+	displayQuery, _, err := buildSelect(spec, where, nil, limit, offset)
+	if err != nil {
+		return domain.Result{}, err
+	}
+	execQuery, args, err := buildSelect(spec, where, args, limit+1, offset)
 	if err != nil {
 		return domain.Result{}, err
 	}
@@ -91,7 +98,7 @@ func (conn *Conn) Query(ctx context.Context, spec domain.QuerySpec) (domain.Resu
 	started := time.Now()
 	var result domain.Result
 	err = runWatched(ctx, conn.db, conn.dsn, func(leased *sql.Conn) error {
-		rows, err := leased.QueryContext(ctx, query, args...)
+		rows, err := leased.QueryContext(ctx, execQuery, args...)
 		if err != nil {
 			return err
 		}
@@ -101,9 +108,12 @@ func (conn *Conn) Query(ctx context.Context, spec domain.QuerySpec) (domain.Resu
 			return err
 		}
 		// A full page is the normal pagination case, not a truncation —
-		// the marker is the free-SQL channel's semantics.
+		// Truncated belongs to the free-SQL channel; the +1 probe row
+		// becomes HasMore here.
+		hasMore := collected.Truncated
+		collected.HasMore = &hasMore
 		collected.Truncated = false
-		collected.Sql = query
+		collected.Sql = displayQuery
 		result = collected
 		return nil
 	})

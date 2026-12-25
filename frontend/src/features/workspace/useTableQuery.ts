@@ -48,12 +48,12 @@ export function useTableQuery(params: () => TableQueryParams) {
    *  addresses rows [(N−1)·size, N·size) under the effective order —
    *  that stability is why the PK tiebreaker stays. */
   const page = ref(1)
-  /** Forward is possible while a full page arrived — the walk runs on
-   *  until a short page ends it. No total is kept: a big table's
-   *  COUNT costs seconds and no screen waits on it. */
+  /** Forward is possible when the server's LIMIT+1 probe saw another
+   *  row (falling back to page-fullness for callers without has_more). */
   const hasNext = computed(() => {
     const current = result.value
     if (!current) return false
+    if (typeof current.has_more === 'boolean') return current.has_more
     return current.rows.length >= (successful.value?.page.limit ?? settings.pageSize)
   })
   /** Bumped when a replace completes — coordinates into the old rows
