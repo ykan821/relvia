@@ -1862,37 +1862,6 @@ const editorCell = computed(() => {
   }
 })
 
-// Keep the original glyphs on the canvas only while the entire value
-// fits beside the editor controls. Measure after Vue applies the input
-// value and padding so a long draft is editable from the first frame.
-const bitmapDraft = ref(false)
-watch(
-  [editorInput, editorCell, editing, editDiverged, composing, editDraft, dateKind, comboOptions, textAction],
-  (_, __, onCleanup) => {
-    const input = editorInput.value
-    const cell = editorCell.value
-    if (!input || !cell || !editing.value || composing.value || editDiverged.value ||
-        !editDraft.value || editDraft.value !== focusDisplay(cell.value) ||
-        (isMagnitudeType(cell.column.type) && (dateKind.value || comboOptions.value !== null || textAction.value))) {
-      bitmapDraft.value = false
-      return
-    }
-    const measure = () => {
-      bitmapDraft.value = input.clientWidth > 0 && input.scrollWidth <= input.clientWidth && input.scrollLeft === 0
-    }
-    measure()
-    document.fonts?.addEventListener('loadingdone', measure)
-    input.addEventListener('transitionend', measure)
-    input.addEventListener('scroll', measure)
-    onCleanup(() => {
-      document.fonts?.removeEventListener('loadingdone', measure)
-      input.removeEventListener('transitionend', measure)
-      input.removeEventListener('scroll', measure)
-    })
-  },
-  { flush: 'post' },
-)
-
 watch(editorCell, () => {
   if (overlayOpen.value) scheduleOverlay()
 })
@@ -2526,9 +2495,8 @@ defineExpose({
         v-else
         :style="{ height: virtualizer.getTotalSize() + (bottomPad ?? 0) + 'px', width: totalWidth + 'px', position: 'relative' }"
       >
-        <!-- The canvas bitmap is the content's first child: the overlay
-             layers below it (controls, selection boxes, the editor)
-             paint above it by DOM order. -->
+        <!-- Keep GridCanvas first so the controls, selection boxes and editor
+             paint above its clipped bitmap in DOM order. -->
         <GridCanvas
           :viewport="viewport"
           :rows="rows"
@@ -2537,7 +2505,6 @@ defineExpose({
           :content-width="totalWidth"
           :focused-cell="focusedCell"
           :editing="editing"
-          :bitmap-draft="bitmapDraft"
           :decorations="bodyDecorations"
           :preview-text="previewText"
           :fill-draft="editDraft"
@@ -2613,16 +2580,18 @@ defineExpose({
           :style="{
             top: editorCell.row * densityRowHeight + 'px',
             height: cellHeight + 'px',
-            lineHeight: densityRowHeight + 'px',
           }"
         >
           <div
             ref="editorEl"
             data-grid-editor
-            class="h-full shrink-0 truncate"
+            class="h-full shrink-0 overflow-clip"
             :class="[
               editorCell.pinned ? 'sticky z-10' : 'absolute top-0',
-              !editing ? FOCUS_CELL_OUTLINE : '',
+              editing
+                ? 'bg-background bg-clip-padding ring-1 ring-inset ' +
+                  (editResolution === 'invalid' ? 'ring-error' : editDiverged ? 'ring-warning' : 'ring-primary')
+                : FOCUS_CELL_OUTLINE,
               headerDragged === editorCell.column.name ? 'z-10' : '',
               editorCell.left > 0 ? 'border-l border-transparent' : '',
               !dragArmed ? 'pointer-events-auto' : '',
@@ -2630,6 +2599,9 @@ defineExpose({
             ]"
             :style="{ left: editorCell.left + 'px', width: editorCell.width + 'px' }"
           >
+            <!-- GridCanvas computes the baseline from the full row height.
+                 Using h-full here would subtract the divider pixel and can
+                 shift the text on focus. Clip the extra pixel at the frame. -->
             <input
               ref="editorInput"
               :value="editing ? cellMarks(editDraft) : cellMarks(focusDisplay(editorCell.value))"
@@ -2639,23 +2611,16 @@ defineExpose({
                   : (cellHint?.(editorCell.column) ?? display(editorCell.value))
               "
               :readonly="!editing"
-              class="absolute inset-0 h-full w-full cursor-text font-data text-data tabular-nums not-italic outline-none"
+              class="absolute inset-0 w-full cursor-text bg-transparent font-data text-data tabular-nums not-italic outline-none selection:bg-primary/30"
+              :style="{ height: densityRowHeight + 'px', lineHeight: densityRowHeight + 'px' }"
               :class="[
                 // Match the canvas's 8px inset at every UI scale. The wrapper
                 // already consumes one pixel when it has a left border.
                 editorCell.left > 0 ? 'pl-[7px]' : 'pl-[8px]',
-                // Keep the idle input interactive for caret placement.
-                editing
-                  ? (bitmapDraft
-                      ? 'bg-transparent text-transparent caret-foreground selection:bg-accent selection:text-accent-foreground '
-                      : 'bg-background text-foreground ') +
-                    'ring-1 ring-inset ' +
-                    (editResolution === 'invalid'
-                      ? 'ring-error'
-                      : editDiverged
-                        ? 'ring-warning'
-                        : 'ring-primary')
-                  : 'opacity-0',
+                // Opacity keeps the idle input available for caret placement.
+                // During editing, keep the text visible and change only the
+                // selection background so selected glyphs retain their color.
+                editing ? 'text-foreground' : 'opacity-0',
                 // the focused cell must not shift the glyphs: numeric
                 // columns keep the plain cell's right alignment; the
                 // calendar and chevron entries reserve the right edge

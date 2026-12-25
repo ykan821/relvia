@@ -83,7 +83,6 @@ const props = defineProps<{
    *  nothing (the session gates in the paint watches below); the flag
    *  is those gates' witness. */
   editing: boolean
-  bitmapDraft: boolean
   /** The machine's row tones and column marks — the one projection
    *  every consumer reads. Its identity changes whenever a paint input
    *  (hover, focus, selection, the ghost column's name) moves. */
@@ -128,6 +127,7 @@ const probeEl = ref<HTMLElement | null>(null)
  *  the palette rebuilds and the bitmap repaints. */
 const themeEpoch = ref(0)
 let themeObserver: MutationObserver | null = null
+let fontObserver: ResizeObserver | undefined
 let dprMedia: MediaQueryList | null = null
 
 const onThemeFlip = (): void => {
@@ -152,6 +152,13 @@ function armDpr(): void {
 
 onMounted(() => {
   document.fonts?.addEventListener('loadingdone', onThemeFlip)
+  // The root mutation starts the font transition. The probe's 1em width
+  // tracks the size actually used by the editor, including the final frame.
+  const font = probeEl.value?.querySelector('[data-pal="font"]')
+  if (font) {
+    fontObserver = new ResizeObserver(onThemeFlip)
+    fontObserver.observe(font)
+  }
   themeObserver = new MutationObserver(onThemeFlip)
   themeObserver.observe(document.documentElement, {
     attributes: true,
@@ -319,7 +326,6 @@ const paintInputs = computed(() => [
   props.virtualRows,
   props.focusedCell,
   props.editing,
-  props.bitmapDraft,
   props.decorations,
   props.ghost,
   props.contentWidth,
@@ -339,7 +345,7 @@ watch(paintInputs, schedule)
 let paintedPending = false
 
 /** Staged-data flips during a plain single-cell edit paint nothing:
- *  the native input takes over as soon as the draft changes.
+ *  the native input draws the draft throughout the edit session.
  *  The commit's flip lands after `editing` has cleared,
  *  so it repaints; a host replacing data mid-session bumps dataEpoch,
  *  which aborts the session before its rows arrive. */
@@ -444,6 +450,12 @@ function displayedText(index: number, view: GridView, pending: boolean): string 
   return cached
 }
 
+/**
+ * Check changes to text placement against the input in Grid.vue. At 150%
+ * display scale, resize the grid by one CSS pixel at a time, then scroll
+ * and select part of a hyphenated value in both pinned and scrolling columns.
+ * Strokes should stay sharp and the text should stay put when editing starts.
+ */
 function draw(): void {
   const canvas = canvasEl.value
   const el = props.viewport
@@ -451,31 +463,45 @@ function draw(): void {
   const width = el.clientWidth
   const height = el.clientHeight
   if (!width || !height) return
+  // The bitmap starts at a snapped position, but the input keeps the
+  // viewport's fractional CSS offset. Apply that difference to text only.
+  const viewportLeft = el.getBoundingClientRect().left
+  const textOffset = viewportLeft - Math.round(viewportLeft)
   const dpr = window.devicePixelRatio || 1
   const bw = Math.round(width * dpr)
   const bh = Math.round(height * dpr)
   if (canvas.width !== bw || canvas.height !== bh) {
     canvas.width = bw
     canvas.height = bh
-    canvas.style.width = width + 'px'
-    canvas.style.height = height + 'px'
   }
-  const ctx = canvas.getContext('2d')
+  // At 150% scale, 1161 CSS pixels need 1742 bitmap pixels. Fitting them
+  // back into 1741.5 pixels can blur every glyph. If the observed pixel
+  // size matches the CSS size within rounding, layout snaps before display
+  // scaling. Use the transform below to preserve the fractional remainder.
+  const pixels = observed?.devicePixelContentBoxSize?.[0]
+  const cssSnapped =
+    dpr !== 1 && observed && pixels && Math.abs(pixels.inlineSize - observed.contentRect.width) <= 1
+  canvas.style.width = (cssSnapped ? width : bw / dpr) + 'px'
+  canvas.style.height = (cssSnapped ? height : bh / dpr) + 'px'
+  // An opaque surface lets the browser use subpixel antialiasing like the
+  // input where supported. Paint the entire backdrop before drawing text.
+  const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) return
   const pal = palette()
-  const scrollLeft = el.scrollLeft
-  const scrollTop = el.scrollTop
-  // Glue the bitmap to the scrollport: absolute at the content origin,
-  // shifted back by the live offsets every frame.
-  canvas.style.transform = `translate(${scrollLeft}px, ${scrollTop}px)`
+  // Translate and paint with the same whole-device-pixel offset so scrolling
+  // at fractional display scales doesn't resample the text between pixels.
+  const scrollLeft = Math.round(el.scrollLeft * dpr) / dpr
+  const scrollTop = Math.round(el.scrollTop * dpr) / dpr
+  // Sticky cells stay at the viewport edge even when the bitmap shifts.
+  const pinnedTextOffset = textOffset + (el.scrollLeft - scrollLeft)
+  const scale = cssSnapped ? ` scale(${bw / (width * dpr)}, ${bh / (height * dpr)})` : ''
+  canvas.style.transform = `translate(${scrollLeft}px, ${scrollTop}px)${scale}`
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  // Glyphs sit by the line box's half-leading rule (line-height =
-  // rowHeight, the one source the editor input inherits) rather than
-  // the em middle — the focused input and the bitmap must agree on
-  // where the text sits.
+  // Match the input's baseline before applying the scroll offset. An odd
+  // pixel of extra line spacing belongs below the text.
   const rowHeight = densityRowHeight.value
   ctx.textBaseline = 'alphabetic'
-  const textBase = (rowHeight - pal.fontAscent - pal.fontDescent) / 2 + pal.fontAscent
+  const textBase = Math.floor((rowHeight + pal.fontAscent - pal.fontDescent) / 2)
   // Row bands and separators span the content, not the viewport.
   const span = Math.max(0, Math.min(width, props.contentWidth - scrollLeft))
 
@@ -519,7 +545,7 @@ function draw(): void {
   // Layer 1 — backdrop and row bands: the tone, else the zebra stripe.
   // The border sits inside the row box, so the band is one pixel short.
   ctx.fillStyle = pal.backdrop
-  ctx.fillRect(0, 0, width, height)
+  ctx.fillRect(0, 0, bw / dpr, bh / dpr)
   for (const row of props.virtualRows) {
     const y = row.start - scrollTop
     if (y + rowHeight <= 0 || y >= height) continue
@@ -695,7 +721,8 @@ function draw(): void {
     ctx.textAlign = columnAlign
     // Anchor at the cell's full x — the pane clip trims the under-pane
     // glyphs exactly as the pane's opaque paint covers them.
-    const textX = plan.magnitude ? plan.x + view.width - CELL_PADDING : plan.x + CELL_PADDING
+    const textX = plan.x + (view.pinned ? pinnedTextOffset : textOffset) +
+      (plan.magnitude ? view.width - CELL_PADDING : CELL_PADDING)
     // The font is assigned only on change: a column's cells usually
     // share one variant, so the per-cell assignment collapses to a
     // couple per column. Scoped to the column — the clip's restore
@@ -711,7 +738,9 @@ function draw(): void {
       const y = row.start - scrollTop
       if (y + rowHeight <= 0 || y >= height) continue
       const index = row.index
-      if (index === focusRow && props.editing && !props.bitmapDraft) continue
+      // The input draws even an unchanged draft. Splitting text and selection
+      // across two renderers can change glyphs as the selection moves.
+      if (index === focusRow && props.editing) continue
       if (props.isIconCell(index, view.index)) continue
       const value = props.previewText(index, view.index, props.rows[index]?.[view.index] ?? null)
       const text = displayedText(
@@ -814,7 +843,7 @@ function draw(): void {
 // --- wiring -------------------------------------------------------------
 
 let observer: ResizeObserver | undefined
-let observed: HTMLElement | null = null
+let observed: ResizeObserverEntry | undefined
 
 watch(
   () => props.viewport,
@@ -823,11 +852,18 @@ watch(
       previous.removeEventListener('scroll', schedule)
       observer?.unobserve(previous)
     }
-    observed = el
+    observed = undefined
     if (!el) return
     el.addEventListener('scroll', schedule, { passive: true })
-    observer ??= new ResizeObserver(schedule)
-    observer.observe(el)
+    observer ??= new ResizeObserver(([entry]) => {
+      observed = entry
+      schedule()
+    })
+    observer.observe(el, {
+      box: 'devicePixelContentBoxSize' in ResizeObserverEntry.prototype
+        ? 'device-pixel-content-box'
+        : 'content-box',
+    })
     schedule()
   },
   { immediate: true },
@@ -835,20 +871,20 @@ watch(
 
 onBeforeUnmount(() => {
   if (raf) cancelAnimationFrame(raf)
-  if (observed) observed.removeEventListener('scroll', schedule)
+  props.viewport?.removeEventListener('scroll', schedule)
   observer?.disconnect()
   document.fonts?.removeEventListener('loadingdone', onThemeFlip)
+  fontObserver?.disconnect()
   themeObserver?.disconnect()
   dprMedia?.removeEventListener('change', onDprFlip)
 })
 </script>
 
 <template>
-  <canvas
-    ref="canvasEl"
-    class="pointer-events-none absolute left-0 top-0"
-    aria-hidden="true"
-  ></canvas>
+  <!-- Rounding the bitmap outwards must not extend the scroll range. -->
+  <div class="pointer-events-none absolute inset-0 overflow-clip" aria-hidden="true">
+    <canvas ref="canvasEl" class="absolute left-0 top-0 origin-top-left"></canvas>
+  </div>
   <!-- The palette probe: computed styles resolve only while displayed,
        so it hides by geometry instead of `display`. -->
   <div
@@ -861,7 +897,7 @@ onBeforeUnmount(() => {
     <div class="text-muted-foreground/60 italic" data-pal="nullForeground"></div>
     <div class="border-b border-(--grid-line)" data-pal="rowLine"></div>
     <div class="border-l border-border/70" data-pal="columnLine"></div>
-    <span class="font-data text-data tabular-nums" data-pal="font">0</span>
+    <span class="block w-[1em] font-data text-data tabular-nums" data-pal="font">0</span>
     <div class="bg-error/12" data-pal="deleted"></div>
     <div class="bg-warning/15" data-pal="moved"></div>
     <div class="bg-muted/40" data-pal="hovered"></div>
