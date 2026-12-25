@@ -251,7 +251,7 @@ func tokenizeReadOnlySQL(statement string) ([]sqlToken, bool) {
 			i = next
 			continue
 		}
-		if ch == '\'' || ch == '"' || ch == '`' {
+		if strings.IndexByte("'\"`", ch) >= 0 {
 			next, ok := skipSQLQuoted(statement, i, ch)
 			if !ok {
 				return nil, false
@@ -303,15 +303,16 @@ func singleCharSQLToken(ch byte) sqlToken {
 // executable comments (/*! ... */) and unterminated block comments fail
 // closed (ok=false).
 func skipSQLComment(statement string, start int) (next int, skipped bool, ok bool) {
-	if statement[start] == '#' || (statement[start] == '-' && start+1 < len(statement) && statement[start+1] == '-') {
-		newline := strings.IndexByte(statement[start:], '\n')
+	rest := statement[start:]
+	if strings.HasPrefix(rest, "#") || strings.HasPrefix(rest, "--") {
+		newline := strings.IndexByte(rest, '\n')
 		if newline == -1 {
 			return len(statement), true, true
 		}
 		return start + newline + 1, true, true
 	}
-	if statement[start] == '/' && start+1 < len(statement) && statement[start+1] == '*' {
-		if start+2 < len(statement) && statement[start+2] == '!' {
+	if strings.HasPrefix(rest, "/*") {
+		if strings.HasPrefix(rest, "/*!") {
 			return 0, true, false
 		}
 		end := strings.Index(statement[start+2:], "*/")
@@ -378,25 +379,21 @@ func isReadOnlyQueryTokens(tokens []sqlToken) bool {
 }
 
 func isReadOnlyExplain(tokens []sqlToken) bool {
-	if len(tokens) == 0 {
-		return false
-	}
 	i := 0
-	for i < len(tokens) && tokens[i].kind == sqlTokenWord {
+	for i < len(tokens) {
 		switch tokens[i].text {
 		case "ANALYZE", "EXTENDED", "PARTITIONS":
 			i++
 		case "FORMAT":
 			// Skip FORMAT = <name>
 			i++
-			if i < len(tokens) && tokens[i].kind == sqlTokenOther {
-				i++
-			}
-			if i < len(tokens) && tokens[i].kind == sqlTokenWord {
-				i++
+			for _, kind := range [...]sqlTokenKind{sqlTokenOther, sqlTokenWord} {
+				if i < len(tokens) && tokens[i].kind == kind {
+					i++
+				}
 			}
 		case "FOR":
-			return i+1 < len(tokens) && tokens[i+1].kind == sqlTokenWord && tokens[i+1].text == "CONNECTION"
+			return i+1 < len(tokens) && tokens[i+1] == (sqlToken{kind: sqlTokenWord, text: "CONNECTION"})
 		default:
 			return isReadOnlyQueryTokens(tokens[i:])
 		}
