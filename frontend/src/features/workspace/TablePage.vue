@@ -68,7 +68,7 @@ import ColumnPanel from './ColumnPanel.vue'
 import FilterBar from './TableFilters.vue'
 import { useTableFilters } from './useTableFilters'
 import { parseTableSql } from './tableSql'
-import type { QueryParams, SortTerm } from '@/api/query'
+import type { ApplyResult, QueryParams, SortTerm } from '@/api/query'
 import ForeignKeyRowsWindow from './ForeignKeyRowsWindow.vue'
 import { useEndpointJump } from './useEndpointJump'
 import { showPlannedNotice } from '@/lib/plannedNotice'
@@ -128,6 +128,7 @@ const {
   gotoLastPage,
   cancelLoad,
   refresh,
+  patchRows,
   page,
   hasNext,
 } = useTableQuery(() => ({
@@ -488,6 +489,7 @@ function onDeleteSelectedRows(): void {
 
 /** Revert drops everything staged. */
 function onDiscard(): void {
+  if (applyBusy.value) return
   edit.reset()
 }
 
@@ -532,6 +534,7 @@ const APPLY_CONFIRM_SCALE = 100
 const applyGuard = ref(false)
 
 async function onApply(): Promise<void> {
+  if (loading.value || applyBusy.value) return
   if (edit.bulkScale.value > APPLY_CONFIRM_SCALE) {
     applyGuard.value = true
     return
@@ -551,6 +554,8 @@ function confirmApply(): void {
 // applying→loading flicker in between.
 const applyingRefresh = ref(false)
 const applyBusy = computed(() => edit.applying.value || applyingRefresh.value)
+const applyPaint = delayedTrue(applyBusy, 250)
+const applyGrace = computed(() => applyBusy.value && !applyPaint.value)
 // Lock immediately. Only show query feedback once the overlay is visible.
 // The refresh after a write belongs to the apply overlay for its entire lifetime.
 const stopPaint = computed(() => loadingPaint.value && !applyBusy.value)
@@ -560,7 +565,7 @@ function queryButton(unavailable = false) {
   const disabled = unavailable || applyBusy.value
   return {
     disabled: disabled || loading.value,
-    class: { 'loading-grace': !disabled && loadingGrace.value },
+    class: { 'loading-grace': !unavailable && (loadingGrace.value || applyGrace.value) },
   }
 }
 
@@ -568,9 +573,9 @@ function queryButton(unavailable = false) {
 //     the gates; apply keeps the bulk-scale confirm ---
 const contract: EditSessionContract = {
   pending: computed(() => edit.pending.value.rows),
-  applying: edit.applying,
-  canApply: computed(() => !loading.value && !applyBusy.value && edit.pending.value.rows > 0),
-  canDiscard: computed(() => !loading.value && !applyBusy.value && edit.pending.value.rows > 0),
+  applying: applyPaint,
+  canApply: computed(() => !loading.value && !applyPaint.value && edit.pending.value.rows > 0),
+  canDiscard: computed(() => !loading.value && !applyPaint.value && edit.pending.value.rows > 0),
   apply: onApply,
   discard: onDiscard,
   stop: () => {
@@ -578,21 +583,78 @@ const contract: EditSessionContract = {
   },
 }
 
+function applyLocalPatch(
+  applied: ApplyResult,
+  updatedRows: number[],
+  deletedRows: Set<number>,
+  insertCount: number,
+): boolean {
+  const current = result.value
+  if (!current) return false
+  const colCount = current.columns.length
+  const updatedData = applied.updated_data ?? []
+  const insertedData = applied.inserted_data ?? []
+  if (updatedRows.length > 0 && updatedData.length !== updatedRows.length) return false
+  if (insertCount > 0 && insertedData.length !== insertCount) return false
+
+  for (const row of updatedData) {
+    if (row !== null && row.length !== colCount) return false
+  }
+  const freshInserts: unknown[][] = []
+  for (const row of insertedData) {
+    if (!row || row.length !== colCount) return false
+    freshInserts.push(row)
+  }
+
+  const updatesByIndex = new Map<number, unknown[] | null>()
+  for (let i = 0; i < updatedRows.length; i++) {
+    updatesByIndex.set(updatedRows[i], updatedData[i] ?? null)
+  }
+  const removedAny = deletedRows.size > 0 || updatedData.some((row) => row === null)
+
+  const next: unknown[][] = []
+  for (let i = 0; i < current.rows.length; i++) {
+    if (deletedRows.has(i)) continue
+    if (updatesByIndex.has(i)) {
+      const fresh = updatesByIndex.get(i)
+      if (fresh !== null && fresh !== undefined) next.push(fresh)
+    } else {
+      next.push(current.rows[i])
+    }
+  }
+  if (freshInserts.length > 0) next.push(...freshInserts)
+  // Emptying a non-last page leaves stale has_more and skips shifted
+  // rows on Next Page — fall back to a full page refresh to refill it.
+  if (next.length === 0 && current.has_more) return false
+
+  patchRows(() => next, removedAny)
+  return true
+}
+
 async function doApply(): Promise<void> {
   // One batch, one transaction: updates, deletes, and insert rows
-  // commit together. The refetch then replaces the page in place —
-  // the staged marks hold the grid steady through the round trip,
-  // and the buffer clears only once the fresh page has loaded (the
-  // values never flash back to the originals in between). The refetch
-  // is flagged so its epoch bump skips the drop notice: committed
-  // work is not a loss.
+  // commit together. When the server returns fresh rows for updates
+  // and inserts, patch the current page in place without reloading;
+  // fall back to a page refresh only when an inserted row's key could
+  // not be read back or the column layout changed.
   if (loading.value || applyBusy.value) return
+  const updatedRows: number[] = []
+  for (const [row, cells] of edit.buffer.value) {
+    if (cells.size > 0 && !edit.deletedRows.value.has(row)) updatedRows.push(row)
+  }
+  const deletedRows = new Set(edit.deletedRows.value)
+  const insertCount = edit.inserts.value.length
+
   const applied = await edit.apply()
   if (!applied) return
   applyingRefresh.value = true
+  revealInserted(applied.inserted_keys)
   try {
-    await refresh(true)
+    if (!applyLocalPatch(applied, updatedRows, deletedRows, insertCount)) {
+      await refresh(true)
+    }
   } finally {
+    if (error.value || cancelled.value) revealArmed.value = null
     edit.reset()
     applyingRefresh.value = false
   }
@@ -600,7 +662,6 @@ async function doApply(): Promise<void> {
   if (affected > 0) {
     showAppliedNotice(t('edit.appliedToast', { rows: affected }))
   }
-  revealInserted(applied.inserted_keys)
 }
 
 // The toast announces an apply failure; the window footer keeps the
@@ -1356,7 +1417,7 @@ onMounted(async () => {
         variant="primary"
         size="sm"
         class="relative h-(--chrome-control)"
-        :class="{ 'z-30': stopPaint }"
+        :class="{ 'z-30': stopPaint, 'loading-grace': metadataReady && applyGrace }"
         :title="stopPaint ? t('workspace.stop') : filterStatus || resultLabel"
         :disabled="!metadataReady || applyBusy"
         :aria-busy="loading"
@@ -1681,7 +1742,7 @@ onMounted(async () => {
          edits mid-commit; Stop rolls the transaction back, the buffer
          survives. Never coexists with the loading overlay: onApply
          awaits the apply before reloading -->
-    <UiOverlay v-if="applyBusy">
+    <UiOverlay v-if="applyPaint">
       <Loader2 class="size-4 animate-spin text-muted-foreground" />
       <span class="ml-2 text-xs text-muted-foreground">{{ t('edit.applying') }}</span>
       <button

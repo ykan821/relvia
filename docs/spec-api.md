@@ -98,7 +98,7 @@ HTTP 状态只承载传输层语义：`4xx/5xx` 携带 `rpc.forbidden` / `rpc.un
 | RowDelete | key_values |
 | RowInsert | values（CellChange[]） |
 | CellChange | column, value |
-| ApplyResult | updated_rows, deleted_rows, inserted_rows, inserted_keys? |
+| ApplyResult | updated_rows, deleted_rows, inserted_rows, inserted_keys?, updated_data?, inserted_data? |
 | ExportRequest | QuerySpec + format, path, filename?, options?（ExportOptions） |
 | ExportOptions | delimiter?, null_literal?, formula_guard?, bom?, header?, encoding?, indent?, escape_non_ascii?, cell_type?, insert_verb?, batch_rows?, ddl?, overwrite? |
 | ExportResult | rows_written, path, download? |

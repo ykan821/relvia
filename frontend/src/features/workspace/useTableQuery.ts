@@ -201,6 +201,16 @@ export function useTableQuery(params: () => TableQueryParams) {
     if (!loading.value) void retryLast?.()
   }
 
+  /** Replace the current page's rows in place after a committed write
+   *  without re-querying the server. Keeps has_more, page, and scroll
+   *  position intact; bumpEpoch clears stale row coordinates after deletions. */
+  function patchRows(updater: (rows: unknown[][]) => unknown[][], bumpEpoch = false): void {
+    const current = result.value
+    if (!current) return
+    result.value = { ...current, rows: updater(current.rows) }
+    if (bumpEpoch) pageEpoch.value++
+  }
+
   return {
     result,
     loading,
@@ -218,5 +228,6 @@ export function useTableQuery(params: () => TableQueryParams) {
     gotoLastPage,
     cancelLoad,
     refresh,
+    patchRows,
   }
 }

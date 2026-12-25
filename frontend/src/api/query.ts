@@ -133,6 +133,10 @@ export interface ApplyResult {
   /** Server-assigned key per insert (auto-increment); 0/absent when
    *  the driver could not read one (natural-key inserts). */
   inserted_keys?: unknown[]
+  /** Post-commit encoded rows aligned with updates; null if the row vanished. */
+  updated_data?: (unknown[] | null)[]
+  /** Post-commit encoded rows aligned with inserts; null if key could not be resolved. */
+  inserted_data?: (unknown[] | null)[]
 }
 
 export interface ApplyChangesParams {

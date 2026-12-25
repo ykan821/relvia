@@ -12,6 +12,10 @@ import (
 	"github.com/ykan821/relvia/internal/domain"
 )
 
+// maxReadBackRows caps post-commit per-row read-backs so large bulk
+// commits skip N+1 SELECTs and let the client refresh the page instead.
+const maxReadBackRows = 50
+
 // ApplyChanges commits the buffered edits as one transaction: updates,
 // deletes, and inserts each run as their own parameterized statements
 // in one batch; any statement error rolls the whole set back. Writes
@@ -40,11 +44,13 @@ func (conn *Conn) ApplyChanges(ctx context.Context, changes domain.ChangeSet) (d
 		}
 		// The deferred rollback is a no-op once Commit succeeds.
 		defer func() { _ = tx.Rollback() }()
+		updatedKeys := make([][]any, 0, len(changes.Updates))
 		for _, update := range changes.Updates {
 			if err := applyRowUpdate(ctx, tx, changes, update); err != nil {
 				return applyError(err)
 			}
 			result.UpdatedRows++
+			updatedKeys = append(updatedKeys, postUpdateKeys(changes, update))
 		}
 		for _, delete := range changes.Deletes {
 			if err := applyRowDelete(ctx, tx, changes, delete); err != nil {
@@ -52,6 +58,7 @@ func (conn *Conn) ApplyChanges(ctx context.Context, changes domain.ChangeSet) (d
 			}
 			result.DeletedRows++
 		}
+		insertedKeyTuples := make([][]any, 0, len(changes.Inserts))
 		for _, insert := range changes.Inserts {
 			key, err := applyRowInsert(ctx, tx, changes, insert)
 			if err != nil {
@@ -59,10 +66,26 @@ func (conn *Conn) ApplyChanges(ctx context.Context, changes domain.ChangeSet) (d
 			}
 			result.InsertedRows++
 			result.InsertedKeys = append(result.InsertedKeys, key)
+			tuple, _ := insertedRowKeys(changes, insert, key)
+			insertedKeyTuples = append(insertedKeyTuples, tuple)
 		}
-
 		if err := tx.Commit(); err != nil {
 			return applyError(err)
+		}
+		// Read back fresh rows after Commit so a read-back failure never
+		// rolls back an already-valid write, and skip read-back on large
+		// batches to avoid N+1 overhead (the client refreshes the page).
+		if len(updatedKeys)+len(insertedKeyTuples) <= maxReadBackRows {
+			if len(updatedKeys) > 0 {
+				if rows, err := readRowsByKeys(ctx, leased, changes, updatedKeys); err == nil {
+					result.UpdatedData = rows
+				}
+			}
+			if len(insertedKeyTuples) > 0 {
+				if rows, err := readRowsByKeys(ctx, leased, changes, insertedKeyTuples); err == nil {
+					result.InsertedData = rows
+				}
+			}
 		}
 		return nil
 	})
@@ -159,6 +182,81 @@ func keyWhere(changes domain.ChangeSet) string {
 
 func qualifiedTable(changes domain.ChangeSet) string {
 	return quoteIdent(changes.Schema) + "." + quoteIdent(changes.Table)
+}
+
+func postUpdateKeys(changes domain.ChangeSet, update domain.RowUpdate) []any {
+	keys := append([]any(nil), update.KeyValues...)
+	for _, set := range update.Sets {
+		for index, column := range changes.KeyColumns {
+			if set.Column == column {
+				keys[index] = set.Value
+			}
+		}
+	}
+	return keys
+}
+
+func insertedRowKeys(changes domain.ChangeSet, insert domain.RowInsert, lastID any) ([]any, bool) {
+	keys := make([]any, len(changes.KeyColumns))
+	for index, column := range changes.KeyColumns {
+		for _, cell := range insert.Values {
+			if cell.Column == column && cell.Value != nil {
+				keys[index] = cell.Value
+				break
+			}
+		}
+		if keys[index] == nil && len(changes.KeyColumns) == 1 && lastID != nil {
+			keys[index] = lastID
+		}
+		if keys[index] == nil {
+			return nil, false
+		}
+	}
+	return keys, true
+}
+
+func readRowsByKeys(ctx context.Context, conn *sql.Conn, changes domain.ChangeSet, keyTuples [][]any) ([][]any, error) {
+	query := "SELECT * FROM " + qualifiedTable(changes) + " WHERE " + keyWhere(changes) + " LIMIT 1"
+	out := make([][]any, len(keyTuples))
+	for index, tuple := range keyTuples {
+		if len(tuple) != len(changes.KeyColumns) {
+			continue
+		}
+		row, err := readSingleRow(ctx, conn, query, tuple)
+		if err != nil {
+			return nil, err
+		}
+		out[index] = row
+	}
+	return out, nil
+}
+
+func readSingleRow(ctx context.Context, conn *sql.Conn, query string, args []any) ([]any, error) {
+	rows, err := conn.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	columnNames, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+	columnTypes, err := rows.ColumnTypes()
+	if err != nil {
+		return nil, err
+	}
+	if !rows.Next() {
+		return nil, rows.Err()
+	}
+	scanArgs, rawValues := rawScanArgs(columnNames)
+	if err := rows.Scan(scanArgs...); err != nil {
+		return nil, err
+	}
+	encoded := make([]any, len(columnNames))
+	for index, raw := range rawValues {
+		encoded[index] = encodeCell(raw, columnTypes[index].DatabaseTypeName())
+	}
+	return encoded, rows.Err()
 }
 
 func applyError(err error) error {

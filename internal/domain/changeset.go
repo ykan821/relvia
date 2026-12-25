@@ -52,4 +52,11 @@ type ApplyResult struct {
 	// JSON-number typed). Zero means the driver could not read a key
 	// (a natural-key insert); the client refreshes by query instead.
 	InsertedKeys []any `json:"inserted_keys,omitempty"`
+	// UpdatedData carries the post-write encoded row per update, aligned
+	// with ChangeSet.Updates; nil marks a row that vanished concurrently.
+	UpdatedData [][]any `json:"updated_data,omitempty"`
+	// InsertedData carries the post-write encoded row per insert, aligned
+	// with ChangeSet.Inserts; nil marks an insert whose key could not be
+	// resolved for read-back (caller falls back to a page refresh).
+	InsertedData [][]any `json:"inserted_data,omitempty"`
 }

@@ -225,3 +225,94 @@ func TestExecSqlSchemaSessionIntegration(t *testing.T) {
 		t.Fatal("a no-schema statement must not resolve tables from a previous schema-scoped run")
 	}
 }
+
+func TestQueryHasMoreAndApplyReadBackIntegration(t *testing.T) {
+	dsn := os.Getenv("RV_TEST_MYSQL_DSN")
+	if dsn == "" {
+		t.Skip("RV_TEST_MYSQL_DSN not set; skipping real-MySQL integration")
+	}
+	ctx := context.Background()
+
+	control, err := sql.Open("mysql", dsn)
+	if err != nil {
+		t.Fatalf("open control: %v", err)
+	}
+	t.Cleanup(func() { _ = control.Close() })
+	schema := fmt.Sprintf("relvia_rb_%d", time.Now().UnixNano())
+	if _, err := control.ExecContext(ctx, "CREATE DATABASE `"+schema+"`"); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+	t.Cleanup(func() { _, _ = control.ExecContext(ctx, "DROP DATABASE `"+schema+"`") })
+	if _, err := control.ExecContext(ctx,
+		"CREATE TABLE `"+schema+"`.items (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(32) NOT NULL DEFAULT 'def')",
+	); err != nil {
+		t.Fatalf("create table: %v", err)
+	}
+	if _, err := control.ExecContext(ctx, "INSERT INTO `"+schema+"`.items (name) VALUES ('a'), ('b')"); err != nil {
+		t.Fatalf("seed rows: %v", err)
+	}
+
+	conn, err := openPool(dsn)
+	if err != nil {
+		t.Fatalf("open pool: %v", err)
+	}
+	defer conn.Close()
+
+	// Exact-multiple page (2 rows with limit 2): HasMore must be false.
+	exact, err := conn.Query(ctx, domain.QuerySpec{
+		Schema: schema, Table: "items",
+		Order: []domain.OrderTerm{{Column: "id", Dir: "asc"}},
+		Page:  domain.Page{Limit: 2},
+	})
+	if err != nil {
+		t.Fatalf("query exact page: %v", err)
+	}
+	if exact.HasMore == nil || *exact.HasMore {
+		t.Fatalf("exact-multiple page must report HasMore=false, got %v", exact.HasMore)
+	}
+
+	// Free-SQL must leave HasMore nil even when Truncated is true.
+	free, err := conn.ExecSql(ctx, "SELECT * FROM `"+schema+"`.items", "", 1)
+	if err != nil {
+		t.Fatalf("free sql: %v", err)
+	}
+	if !free.Truncated || free.HasMore != nil {
+		t.Fatalf("free sql must set Truncated=true and HasMore=nil, got truncated=%v hasMore=%v", free.Truncated, free.HasMore)
+	}
+
+	// ApplyChanges: update row 1, update non-existent row 999 (concurrently deleted), insert row with default name.
+	applied, err := conn.ApplyChanges(ctx, domain.ChangeSet{
+		Schema:     schema,
+		Table:      "items",
+		KeyColumns: []string{"id"},
+		Updates: []domain.RowUpdate{
+			{KeyValues: []any{1}, Sets: []domain.CellChange{{Column: "name", Value: "a1"}}},
+			{KeyValues: []any{999}, Sets: []domain.CellChange{{Column: "name", Value: "ghost"}}},
+		},
+		Inserts: []domain.RowInsert{
+			{Values: nil},
+		},
+	})
+	if err != nil {
+		t.Fatalf("apply changes: %v", err)
+	}
+	if len(applied.UpdatedData) != 2 || applied.UpdatedData[0] == nil || applied.UpdatedData[0][1] != "a1" || applied.UpdatedData[1] != nil {
+		t.Fatalf("unexpected UpdatedData: %#v", applied.UpdatedData)
+	}
+	if len(applied.InsertedData) != 1 || applied.InsertedData[0] == nil || applied.InsertedData[0][1] != "def" {
+		t.Fatalf("unexpected InsertedData: %#v", applied.InsertedData)
+	}
+
+	// Now 3 rows exist with limit 2: HasMore must be true.
+	more, err := conn.Query(ctx, domain.QuerySpec{
+		Schema: schema, Table: "items",
+		Order: []domain.OrderTerm{{Column: "id", Dir: "asc"}},
+		Page:  domain.Page{Limit: 2},
+	})
+	if err != nil {
+		t.Fatalf("query with more: %v", err)
+	}
+	if more.HasMore == nil || !*more.HasMore {
+		t.Fatalf("page with trailing row must report HasMore=true, got %v", more.HasMore)
+	}
+}

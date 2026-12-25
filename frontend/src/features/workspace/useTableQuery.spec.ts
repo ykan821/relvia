@@ -434,4 +434,31 @@ describe('useTableQuery cancellation', () => {
     await settled()
     expect(query.cancelled.value).toBe(true)
   })
+
+  it('trusts server has_more over page fullness and preserves it across local row patches', async () => {
+    const settings = useSettingsStore()
+    settings.pageSize = 2
+    mockedExec.mockResolvedValueOnce({ ...page([['a', 1], ['b', 2]]), has_more: false })
+    const query = useTableQuery(() => ({
+      connectionId: 'c',
+      schema: 's',
+      table: 't',
+      where: '',
+      primaryKey: 'id',
+    }))
+    await query.load()
+    // Exact-multiple table (2 rows with limit 2): has_more=false disables Next Page.
+    expect(query.hasNext.value).toBe(false)
+
+    mockedExec.mockResolvedValueOnce({ ...page([['a', 1], ['b', 2]]), has_more: true })
+    await query.load()
+    const epochBefore = query.pageEpoch.value
+    expect(query.hasNext.value).toBe(true)
+
+    // Removing a row locally must not disable Next Page; bumpEpoch advances pageEpoch.
+    query.patchRows((rows) => rows.slice(1), true)
+    expect(query.result.value?.rows).toEqual([['b', 2]])
+    expect(query.hasNext.value).toBe(true)
+    expect(query.pageEpoch.value).toBe(epochBefore + 1)
+  })
 })

@@ -39,10 +39,10 @@ type Conn interface {
 	// non-empty, is the statement's current database. Results stop at
 	// the row cap with Truncated set.
 	ExecSql(ctx context.Context, statement, schema string, rowCap int) (domain.Result, error)
-	// ApplyChanges commits a change set as one transaction: each row is
-	// one parameterized UPDATE located by its primary key; any failure
-	// (including a zero affected-row count — the row vanished) rolls
-	// the whole set back.
+	// ApplyChanges commits a change set as one transaction: updates,
+	// deletes, and inserts run as parameterized statements in one batch;
+	// any statement error rolls the whole set back. Writes are
+	// last-write-wins (a zero-match update or delete commits as a no-op).
 	ApplyChanges(ctx context.Context, changes domain.ChangeSet) (domain.ApplyResult, error)
 	// Export streams every row matching the spec into a local file as
 	// csv, json, xlsx or sql under the given encoding options; a
