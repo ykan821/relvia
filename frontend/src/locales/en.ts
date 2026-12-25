@@ -616,7 +616,7 @@ export default {
       not_found: 'Connection not found',
       invalid: '{field} is missing or invalid',
       credential_unavailable: 'Credential store unavailable, try again',
-      read_only: 'This connection is marked read-only; structure changes will not run',
+      read_only: 'This connection is marked read-only; write operations will not run',
     },
     driver: {
       unknown: 'Unsupported database type',

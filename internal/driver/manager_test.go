@@ -348,3 +348,124 @@ func (conn *blockingCloseConn) ReadStructureSnapshot(ctx context.Context, schema
 func (conn *blockingCloseConn) ApplyStructureChange(ctx context.Context, snapshot domain.StructureSnapshot, draft domain.StructureDraft, confirmHash string) (domain.StructureApplyResult, error) {
 	return domain.StructureApplyResult{}, nil
 }
+
+func TestReadOnlyManagerGateBlocksWritesAndAllowsReads(t *testing.T) {
+	ctx := context.Background()
+	execCalls := 0
+	applyCalls := 0
+	structureCalls := 0
+	name := "fake-readonly-" + t.Name()
+	Register(&recordingWriteDriver{
+		name: name,
+		conn: &recordingWriteConn{
+			onExec:      func() { execCalls++ },
+			onApply:     func() { applyCalls++ },
+			onStructure: func() { structureCalls++ },
+		},
+	})
+
+	manager := NewManager(nil)
+	t.Cleanup(manager.Close)
+
+	conn, err := manager.Get(ctx, domain.ConnConfig{
+		ID: "ro-1", Driver: name, Host: "127.0.0.1", Port: 3306, ReadOnly: true,
+	})
+	if err != nil {
+		t.Fatalf("get read-only conn: %v", err)
+	}
+
+	var coded *domain.Error
+	if _, err := conn.ApplyChanges(ctx, domain.ChangeSet{}); !errors.As(err, &coded) || coded.Code != domain.ErrCodeConnReadOnly {
+		t.Fatalf("ApplyChanges must fail with conn.read_only, got %v", err)
+	}
+	if _, err := conn.ApplyStructureChange(ctx, domain.StructureSnapshot{}, domain.StructureDraft{}, "h"); !errors.As(err, &coded) || coded.Code != domain.ErrCodeConnReadOnly {
+		t.Fatalf("ApplyStructureChange must fail with conn.read_only, got %v", err)
+	}
+
+	blocked := []string{
+		"ALTER TABLE users ADD COLUMN x INT",
+		"DROP TABLE users",
+		"CREATE TABLE t (id INT)",
+		"TRUNCATE TABLE users",
+		"INSERT INTO users VALUES (1)",
+		"UPDATE users SET name = 'a'",
+		"DELETE FROM users",
+		"SET SESSION transaction_read_only = 0",
+		"/*!50000 DROP TABLE users */",
+		"SELECT 1 /*!50000 ; DROP TABLE users */",
+		"SELECT 1; DROP TABLE users",
+		"WITH c AS (SELECT 1) DELETE FROM users",
+		"EXPLAIN ANALYZE DELETE FROM users",
+		"CALL do_something()",
+		"/* unterminated comment SELECT 1",
+		"   ",
+	}
+	for _, sqlText := range blocked {
+		if _, err := conn.ExecSql(ctx, sqlText, "", 10); !errors.As(err, &coded) || coded.Code != domain.ErrCodeConnReadOnly {
+			t.Errorf("ExecSql(%q) must fail with conn.read_only, got %v", sqlText, err)
+		}
+	}
+	if execCalls != 0 || applyCalls != 0 || structureCalls != 0 {
+		t.Fatalf("blocked writes must not reach underlying driver: exec=%d apply=%d structure=%d",
+			execCalls, applyCalls, structureCalls)
+	}
+
+	allowed := []string{
+		"SELECT 1",
+		"  -- leading line comment\nSELECT * FROM users;",
+		"# mysql comment\nSHOW CREATE TABLE users",
+		"/* block comment */ DESCRIBE users",
+		"DESC users",
+		"(SELECT 1) UNION (SELECT 2)",
+		"WITH a AS (SELECT 1), b AS (SELECT 2) SELECT * FROM a JOIN b",
+		"EXPLAIN SELECT * FROM users",
+		"EXPLAIN FORMAT=JSON SELECT * FROM users",
+		"EXPLAIN ANALYZE SELECT * FROM users",
+		"SELECT 'ALTER TABLE; /*! */' AS literal",
+		"TABLE users",
+		"VALUES ROW(1, 2)",
+	}
+	for _, sqlText := range allowed {
+		if _, err := conn.ExecSql(ctx, sqlText, "", 10); err != nil {
+			t.Errorf("ExecSql(%q) must pass on read-only conn, got %v", sqlText, err)
+		}
+	}
+	if execCalls != len(allowed) {
+		t.Fatalf("expected %d allowed ExecSql calls, got %d", len(allowed), execCalls)
+	}
+}
+
+type recordingWriteDriver struct {
+	name string
+	conn Conn
+}
+
+func (driver *recordingWriteDriver) Name() string { return driver.name }
+
+func (driver *recordingWriteDriver) Connect(_ context.Context, _ domain.ConnConfig) (Conn, error) {
+	return driver.conn, nil
+}
+
+type recordingWriteConn struct {
+	countingConn
+	onExec      func()
+	onApply     func()
+	onStructure func()
+}
+
+func (conn *recordingWriteConn) Close() error { return nil }
+
+func (conn *recordingWriteConn) ExecSql(ctx context.Context, statement, schema string, rowCap int) (domain.Result, error) {
+	conn.onExec()
+	return domain.Result{}, nil
+}
+
+func (conn *recordingWriteConn) ApplyChanges(ctx context.Context, changes domain.ChangeSet) (domain.ApplyResult, error) {
+	conn.onApply()
+	return domain.ApplyResult{}, nil
+}
+
+func (conn *recordingWriteConn) ApplyStructureChange(ctx context.Context, snapshot domain.StructureSnapshot, draft domain.StructureDraft, confirmHash string) (domain.StructureApplyResult, error) {
+	conn.onStructure()
+	return domain.StructureApplyResult{}, nil
+}

@@ -613,7 +613,7 @@ export default {
       not_found: '连接不存在',
       invalid: '{field} 未填写或无效',
       credential_unavailable: '凭据存储不可用，请重试',
-      read_only: '该连接已标记为只读，表结构变更不会执行',
+      read_only: '该连接已标记为只读，写操作不会执行',
     },
     driver: {
       unknown: '不支持的数据库类型',
