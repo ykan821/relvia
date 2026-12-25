@@ -401,6 +401,10 @@ export default {
     rowStripe: '隔行底色',
     stripeOff: '关闭',
     stripeOn: '开启',
+    backup: '备份配置',
+    restore: '恢复配置',
+    restored: '配置已恢复',
+    restoreInvalid: '配置文件格式无效',
   },
   menuItems: {
     file: {

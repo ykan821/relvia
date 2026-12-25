@@ -6,10 +6,12 @@
  * components registered below (adding a category = adding a section
  * file plus one entry).
  */
-import { computed, onMounted, ref, useTemplateRef, type Component } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Download, Upload } from 'lucide-vue-next'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiWindow from '@/components/ui/UiWindow.vue'
+import { downloadSettingsBackup, restoreSettingsBackup } from '@/lib/settingsSync'
 import AppearanceSection from './sections/AppearanceSection.vue'
 import DataGridSection from './sections/DataGridSection.vue'
 
@@ -72,6 +74,44 @@ function requestClose(): void {
   if (search.value) search.value = ''
   else emit('close')
 }
+
+const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
+const status = ref<{ key: 'settings.restored' | 'settings.restoreInvalid'; tone: 'ok' | 'error' } | null>(null)
+let statusTimer: ReturnType<typeof setTimeout> | null = null
+
+function showStatus(
+  key: 'settings.restored' | 'settings.restoreInvalid',
+  tone: 'ok' | 'error',
+): void {
+  status.value = { key, tone }
+  if (statusTimer !== null) clearTimeout(statusTimer)
+  statusTimer = setTimeout(() => {
+    status.value = null
+    statusTimer = null
+  }, 4000)
+}
+
+onUnmounted(() => {
+  if (statusTimer !== null) clearTimeout(statusTimer)
+})
+
+function onBackup(): void {
+  downloadSettingsBackup()
+}
+
+async function onRestoreFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  try {
+    const text = await file.text()
+    const ok = await restoreSettingsBackup(text)
+    showStatus(ok ? 'settings.restored' : 'settings.restoreInvalid', ok ? 'ok' : 'error')
+  } catch {
+    showStatus('settings.restoreInvalid', 'error')
+  }
+}
 </script>
 
 <template>
@@ -115,6 +155,41 @@ function requestClose(): void {
         >
           {{ t(`settings.categories.${category.key}`) }}
         </button>
+
+        <div class="mt-auto flex flex-col gap-0.5 border-t border-border pt-1.5">
+          <button
+            type="button"
+            class="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+            :title="t('settings.backup')"
+            @click="onBackup"
+          >
+            <Download class="size-3.5 shrink-0" />
+            <span class="truncate">{{ t('settings.backup') }}</span>
+          </button>
+          <button
+            type="button"
+            class="flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+            :title="t('settings.restore')"
+            @click="fileInput?.click()"
+          >
+            <Upload class="size-3.5 shrink-0" />
+            <span class="truncate">{{ t('settings.restore') }}</span>
+          </button>
+          <p
+            v-if="status"
+            class="px-1.5 pt-0.5 text-3xs"
+            :class="status.tone === 'error' ? 'text-error-text' : 'text-muted-foreground'"
+          >
+            {{ t(status.key) }}
+          </p>
+          <input
+            ref="fileInput"
+            type="file"
+            accept=".json,application/json"
+            class="hidden"
+            @change="onRestoreFile"
+          />
+        </div>
       </nav>
 
       <div class="min-w-0 flex-1 overflow-auto p-4">

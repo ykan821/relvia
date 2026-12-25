@@ -5,20 +5,49 @@ import { computed, ref } from 'vue'
 export type ThemeMode = 'light' | 'dark' | 'system'
 
 const KEY = 'relvia.theme'
+const appearanceListeners = new Set<() => void>()
+
+function readStorage(key: string): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null
+  } catch {
+    return null
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, value)
+  } catch {
+    // storage unavailable — keep the in-memory preference
+  }
+}
+
+function notifyAppearanceChange(): void {
+  for (const listener of appearanceListeners) listener()
+}
+
+export function onAppearanceChange(listener: () => void): () => void {
+  appearanceListeners.add(listener)
+  return () => appearanceListeners.delete(listener)
+}
 
 function initial(): ThemeMode {
-  const saved = localStorage.getItem(KEY)
+  const saved = readStorage(KEY)
   if (saved === 'light' || saved === 'dark' || saved === 'system') return saved
   return 'system'
 }
 
 const mode = ref<ThemeMode>(initial())
 
-const media = window.matchMedia('(prefers-color-scheme: dark)')
+const media =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)')
+    : null
 
 /** Resolves 'system' against the current OS preference. */
 export function resolved(mode: ThemeMode): 'light' | 'dark' {
-  if (mode === 'system') return media.matches ? 'dark' : 'light'
+  if (mode === 'system') return media?.matches ? 'dark' : 'light'
   return mode
 }
 
@@ -26,12 +55,14 @@ function apply(): void {
   // A theme pack owns the dark class and the chrome while it is on;
   // the light/dark/system pick only rules under the default pack.
   const dark = pack.value === 'default' ? resolved(mode.value) === 'dark' : PACKS[pack.value].dark
-  document.documentElement.classList.toggle('dark', dark)
-  localStorage.setItem(KEY, mode.value)
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.toggle('dark', dark)
+  }
+  writeStorage(KEY, mode.value)
   applyPack()
 }
 
-media.addEventListener('change', () => {
+media?.addEventListener('change', () => {
   if (mode.value === 'system') apply()
 })
 
@@ -42,6 +73,7 @@ export function useTheme() {
     setMode: (next: ThemeMode) => {
       mode.value = next
       apply()
+      notifyAppearanceChange()
     },
   }
 }
@@ -59,7 +91,9 @@ const SCALE_MAX = 150
 const SCALE_STEP = 5
 
 function initialScale(): UiScale {
-  const saved = Number(localStorage.getItem(SCALE_KEY))
+  const raw = readStorage(SCALE_KEY)
+  if (raw === null || raw.trim() === '') return '100'
+  const saved = Number(raw)
   if (saved >= SCALE_MIN && saved <= SCALE_MAX && saved % SCALE_STEP === 0) {
     return String(saved) as UiScale
   }
@@ -69,8 +103,10 @@ function initialScale(): UiScale {
 const scale = ref<UiScale>(initialScale())
 
 function applyScale(): void {
-  document.documentElement.style.fontSize = `${(Number(scale.value) / 100) * SCALE_BASE_PX}px`
-  localStorage.setItem(SCALE_KEY, scale.value)
+  if (typeof document !== 'undefined') {
+    document.documentElement.style.fontSize = `${(Number(scale.value) / 100) * SCALE_BASE_PX}px`
+  }
+  writeStorage(SCALE_KEY, scale.value)
 }
 
 /** Discrete steps from min to max — a menu commits once per pick. */
@@ -85,6 +121,7 @@ export function useUiScale() {
     setScale: (next: UiScale) => {
       scale.value = next
       applyScale()
+      notifyAppearanceChange()
     },
   }
 }
@@ -105,12 +142,23 @@ const FONT_MIN = 10
 const FONT_MAX = 14
 const FONT_STEPS = Array.from({ length: FONT_MAX - FONT_MIN + 1 }, (_, i) => FONT_MIN + i)
 
+export function sanitizeFontFace(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (trimmed === '' || Array.from(trimmed).length > 100) return ''
+  for (let i = 0; i < Array.from(trimmed).length; i++) {
+    const code = trimmed.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f || `"';{}\\`.includes(trimmed[i]!)) return ''
+  }
+  return trimmed
+}
+
 function initialFontPrefs(): FontPrefs {
   try {
-    const saved = JSON.parse(localStorage.getItem(FONT_KEY) ?? '') as Partial<FontPrefs>
+    const saved = JSON.parse(readStorage(FONT_KEY) ?? '') as Partial<FontPrefs>
     return {
-      mono: typeof saved.mono === 'string' ? saved.mono : '',
-      sans: typeof saved.sans === 'string' ? saved.sans : '',
+      mono: sanitizeFontFace(saved.mono),
+      sans: sanitizeFontFace(saved.sans),
       dataFontSize:
         typeof saved.dataFontSize === 'number' &&
         saved.dataFontSize >= FONT_MIN &&
@@ -126,22 +174,26 @@ function initialFontPrefs(): FontPrefs {
 const fontPrefs = ref<FontPrefs>(initialFontPrefs())
 
 function applyFontPrefs(): void {
-  const root = document.documentElement.style
-  // Empty pref = fall back to the stack in the stylesheet: remove the
-  // override instead of writing an empty value.
-  if (fontPrefs.value.mono) root.setProperty('--font-mono', `"${fontPrefs.value.mono}", monospace`)
-  else root.removeProperty('--font-mono')
-  if (fontPrefs.value.mono) root.setProperty('--font-data', 'var(--font-mono)')
-  else root.removeProperty('--font-data')
-  if (fontPrefs.value.sans) root.setProperty('--font-sans', `"${fontPrefs.value.sans}", sans-serif`)
-  else root.removeProperty('--font-sans')
-  // Data surfaces only (the text-data utility) — the chrome keeps its
-  // fixed steps; writing --text-2xs here used to resize the whole UI.
-  // Rem, not px: the pref is the size at 100% zoom, and the root
-  // font-size's scale carries it — the grid follows the zoom like every
-  // other surface.
-  root.setProperty('--data-font-size', `${(fontPrefs.value.dataFontSize / 16).toFixed(4)}rem`)
-  localStorage.setItem(FONT_KEY, JSON.stringify(fontPrefs.value))
+  fontPrefs.value.mono = sanitizeFontFace(fontPrefs.value.mono)
+  fontPrefs.value.sans = sanitizeFontFace(fontPrefs.value.sans)
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement.style
+    // Empty pref = fall back to the stack in the stylesheet: remove the
+    // override instead of writing an empty value.
+    if (fontPrefs.value.mono) root.setProperty('--font-mono', `"${fontPrefs.value.mono}", monospace`)
+    else root.removeProperty('--font-mono')
+    if (fontPrefs.value.mono) root.setProperty('--font-data', 'var(--font-mono)')
+    else root.removeProperty('--font-data')
+    if (fontPrefs.value.sans) root.setProperty('--font-sans', `"${fontPrefs.value.sans}", sans-serif`)
+    else root.removeProperty('--font-sans')
+    // Data surfaces only (the text-data utility) — the chrome keeps its
+    // fixed steps; writing --text-2xs here used to resize the whole UI.
+    // Rem, not px: the pref is the size at 100% zoom, and the root
+    // font-size's scale carries it — the grid follows the zoom like every
+    // other surface.
+    root.setProperty('--data-font-size', `${(fontPrefs.value.dataFontSize / 16).toFixed(4)}rem`)
+  }
+  writeStorage(FONT_KEY, JSON.stringify(fontPrefs.value))
 }
 
 /** A typeface is offered only when the machine really has it. */
@@ -157,6 +209,7 @@ export function useFontPrefs() {
     setFontPrefs: (patch: Partial<FontPrefs>) => {
       fontPrefs.value = { ...fontPrefs.value, ...patch }
       applyFontPrefs()
+      notifyAppearanceChange()
     },
   }
 }
@@ -172,17 +225,21 @@ const GRID_LINE_KEY = 'relvia.gridLine'
 const GRID_LINE_DEFAULT = 100
 
 function initialGridLine(): number {
-  const saved = Number(localStorage.getItem(GRID_LINE_KEY))
+  const raw = readStorage(GRID_LINE_KEY)
+  if (raw === null || raw.trim() === '') return GRID_LINE_DEFAULT
+  const saved = Number(raw)
   return Number.isInteger(saved) && saved >= 0 && saved <= 100 ? saved : GRID_LINE_DEFAULT
 }
 
 const gridLine = ref(initialGridLine())
 
 function applyGridLine(): void {
-  const root = document.documentElement.style
-  if (gridLine.value === GRID_LINE_DEFAULT) root.removeProperty('--grid-line-strength')
-  else root.setProperty('--grid-line-strength', `${gridLine.value}%`)
-  localStorage.setItem(GRID_LINE_KEY, String(gridLine.value))
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement.style
+    if (gridLine.value === GRID_LINE_DEFAULT) root.removeProperty('--grid-line-strength')
+    else root.setProperty('--grid-line-strength', `${gridLine.value}%`)
+  }
+  writeStorage(GRID_LINE_KEY, String(gridLine.value))
 }
 
 export function useGridLine() {
@@ -192,6 +249,7 @@ export function useGridLine() {
     setGridLine: (next: number) => {
       gridLine.value = next
       applyGridLine()
+      notifyAppearanceChange()
     },
   }
 }
@@ -398,7 +456,7 @@ const PACKS: Record<Exclude<ThemePack, 'default'>, PackDef> = {
 }
 
 function initialPack(): ThemePack {
-  const saved = localStorage.getItem(PACK_KEY)
+  const saved = readStorage(PACK_KEY)
   return saved !== null && saved in PACKS ? (saved as Exclude<ThemePack, 'default'>) : 'default'
 }
 
@@ -408,14 +466,16 @@ const pack = ref<ThemePack>(initialPack())
  *  default pack so the stylesheet (and the default-look controls
  *  layered over it) owns the values again. */
 function applyPack(): void {
-  const root = document.documentElement.style
-  const def = pack.value === 'default' ? undefined : PACKS[pack.value]
-  for (const prop of PACK_PROPS) {
-    const value = def?.tokens[prop]
-    if (value) root.setProperty(prop, value)
-    else root.removeProperty(prop)
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement.style
+    const def = pack.value === 'default' ? undefined : PACKS[pack.value]
+    for (const prop of PACK_PROPS) {
+      const value = def?.tokens[prop]
+      if (value) root.setProperty(prop, value)
+      else root.removeProperty(prop)
+    }
   }
-  localStorage.setItem(PACK_KEY, pack.value)
+  writeStorage(PACK_KEY, pack.value)
 }
 
 /** The one theme pick every switcher shares (the settings menu, the
@@ -448,6 +508,7 @@ export function setThemeChoice(choice: ThemeChoice): void {
     mode.value = choice
   }
   apply()
+  notifyAppearanceChange()
 }
 
 /** Corner radius tiers: standard (0/4/8, default) and compact (0/2/4).
@@ -457,8 +518,7 @@ export type RadiusMode = 'standard' | 'compact'
 const RADIUS_KEY = 'relvia.radius'
 
 function initialRadius(): RadiusMode {
-  if (typeof localStorage === 'undefined') return 'standard'
-  const saved = localStorage.getItem(RADIUS_KEY)
+  const saved = readStorage(RADIUS_KEY)
   return saved === 'compact' ? 'compact' : 'standard'
 }
 
@@ -477,7 +537,7 @@ function applyRadius(): void {
       root.removeProperty('--radius-lg')
     }
   }
-  if (typeof localStorage !== 'undefined') localStorage.setItem(RADIUS_KEY, radiusMode.value)
+  writeStorage(RADIUS_KEY, radiusMode.value)
 }
 
 export function useRadiusMode() {
@@ -487,6 +547,7 @@ export function useRadiusMode() {
     setRadiusMode: (next: RadiusMode) => {
       radiusMode.value = next
       applyRadius()
+      notifyAppearanceChange()
     },
   }
 }
@@ -510,8 +571,7 @@ const DENSITY_CHROME_REM: Record<Density, string | null> = {
 const DENSITY_KEY = 'relvia.density'
 
 function initialDensity(): Density {
-  if (typeof localStorage === 'undefined') return 'standard'
-  const saved = localStorage.getItem(DENSITY_KEY)
+  const saved = readStorage(DENSITY_KEY)
   if (saved === 'compact' || saved === 'standard' || saved === 'comfortable') return saved
   return 'standard'
 }
@@ -527,7 +587,7 @@ function applyDensity(): void {
     if (rem) root.setProperty('--chrome-height', rem)
     else root.removeProperty('--chrome-height')
   }
-  if (typeof localStorage !== 'undefined') localStorage.setItem(DENSITY_KEY, density.value)
+  writeStorage(DENSITY_KEY, density.value)
 }
 
 export function useDensity() {
@@ -538,6 +598,55 @@ export function useDensity() {
     setDensity: (next: Density) => {
       density.value = next
       applyDensity()
+      notifyAppearanceChange()
     },
   }
+}
+
+export interface AppearanceSnapshot {
+  theme: ThemeMode
+  themePack: ThemePack
+  uiScale: number
+  fontMono: string
+  fontSans: string
+  dataFontSize: number
+  gridLine: number
+  radius: RadiusMode
+  density: Density
+}
+
+export function snapshotAppearance(): AppearanceSnapshot {
+  return {
+    theme: mode.value,
+    themePack: pack.value,
+    uiScale: Number(scale.value),
+    fontMono: fontPrefs.value.mono,
+    fontSans: fontPrefs.value.sans,
+    dataFontSize: fontPrefs.value.dataFontSize,
+    gridLine: gridLine.value,
+    radius: radiusMode.value,
+    density: density.value,
+  }
+}
+
+/** Applies a normalized appearance snapshot from server hydration or backup
+ *  restore, updating DOM and localStorage mirrors without notifying sync listeners. */
+export function applyAppearanceSnapshot(snapshot: AppearanceSnapshot): void {
+  mode.value = snapshot.theme
+  pack.value = snapshot.themePack
+  scale.value = String(snapshot.uiScale) as UiScale
+  fontPrefs.value = {
+    mono: snapshot.fontMono,
+    sans: snapshot.fontSans,
+    dataFontSize: snapshot.dataFontSize,
+  }
+  gridLine.value = snapshot.gridLine
+  radiusMode.value = snapshot.radius
+  density.value = snapshot.density
+  apply()
+  applyScale()
+  applyFontPrefs()
+  applyGridLine()
+  applyRadius()
+  applyDensity()
 }

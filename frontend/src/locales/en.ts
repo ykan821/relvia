@@ -404,6 +404,10 @@ export default {
     rowStripe: 'Striped Rows',
     stripeOff: 'Off',
     stripeOn: 'On',
+    backup: 'Backup Settings',
+    restore: 'Restore Settings',
+    restored: 'Settings restored',
+    restoreInvalid: 'Invalid settings file',
   },
   menuItems: {
     file: {

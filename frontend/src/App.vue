@@ -34,6 +34,7 @@ import {
   isThemeChoice,
   setThemeChoice,
 } from '@/lib/appearance'
+import { initSettingsSync } from '@/lib/settingsSync'
 import { useWorkspaceStore } from '@/stores/workspace'
 import { useRelationsStore } from '@/stores/relations'
 import type { ConnConfig } from '@/api/connection'
@@ -163,7 +164,15 @@ const dockViews = ['ddl', 'info'] as const
 // Relations + declared FKs feed cross-table highlighting in the
 // workspace — load once at startup (cheap; no table metadata).
 const relationsStore = useRelationsStore()
-onMounted(() => void relationsStore.loadEdges())
+let stopSettingsSync: (() => void) | null = null
+onMounted(() => {
+  stopSettingsSync = initSettingsSync()
+  void relationsStore.loadEdges()
+})
+onUnmounted(() => {
+  stopSettingsSync?.()
+  stopSettingsSync = null
+})
 </script>
 
 <template>
