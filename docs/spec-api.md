@@ -43,6 +43,8 @@ HTTP 状态只承载传输层语义：`4xx/5xx` 携带 `rpc.forbidden` / `rpc.un
 | system.ping | — | Pong |
 | system.memory | — | MemoryStats |
 | system.documents_dir | — | DocumentsDirResult |
+| settings.get | — | AppSettingsResult |
+| settings.save | AppSettings | AppSettings |
 | connection.list | — | ConnConfig[] |
 | connection.save | ConnConfig | ConnConfig |
 | connection.delete | ConnectionRef | — |
@@ -172,3 +174,11 @@ HTTP 状态只承载传输层语义：`4xx/5xx` 携带 `rpc.forbidden` / `rpc.un
 | Pong | version |
 | MemoryStats | rss_bytes, heap_bytes |
 | DocumentsDirResult | dir |
+
+### 设置
+
+| 类型 | 字段 |
+|---|---|
+| AppSettingsResult | exists, settings（AppSettings）。记录缺失或无法解析为 JSON 对象时，exists 为 false，settings 返回默认值。单个字段无效时只回退该字段，exists 仍为 true。 |
+| AppSettings | version, locale, theme, theme_pack, ui_scale, font_mono, font_sans, data_font_size, grid_line, radius, density, filter_mode, page_size, null_style, row_stripe, row_numbers, header_type_icons, header_types, header_comments, export_options（ExportOptionsSettings \| null） |
+| ExportOptionsSettings | format, delimiter, null_literal, header, bom, formula_guard, encoding, records, escape_non_ascii, cell_type, insert_verb, batch_rows（number \| null）, ddl |

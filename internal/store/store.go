@@ -105,6 +105,14 @@ var migrations = []string{
 	// 5: connections carry an explicit read-only pin (the user's choice
 	// at save time; existing rows stay read-write).
 	`ALTER TABLE connections ADD COLUMN readonly INTEGER NOT NULL DEFAULT 0`,
+	// 6: per-owner portable user preferences stored as a versioned JSON
+	// payload. "owner" reserves multi-user isolation without modelling
+	// users yet (constant 'local' for now).
+	`CREATE TABLE user_settings (
+		owner      TEXT PRIMARY KEY,
+		payload    TEXT NOT NULL DEFAULT '{}',
+		updated_at TEXT NOT NULL
+	)`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

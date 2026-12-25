@@ -388,3 +388,50 @@ func TestStructurePlanSurvivesDisconnectedRequest(t *testing.T) {
 	cancel()
 	<-done // the abandoned request answers into a dead connection
 }
+
+func TestSettingsRPCContract(t *testing.T) {
+	testServer := newTestServer(t)
+
+	initial := callRPC(t, testServer, `{"method":"settings.get"}`)
+	if initial["ok"] != true {
+		t.Fatalf("settings.get failed: %+v", initial)
+	}
+	initialData := initial["data"].(map[string]any)
+	if initialData["exists"] != false {
+		t.Fatalf("fresh settings.get must report exists=false, got %+v", initialData)
+	}
+
+	// Missing or non-object params must fail with rpc.bad_params instead of
+	// overwriting stored settings with zero values.
+	for _, body := range []string{
+		`{"method":"settings.save"}`,
+		`{"method":"settings.save","params":null}`,
+		`{"method":"settings.save","params":"invalid"}`,
+	} {
+		bad := callRPC(t, testServer, body)
+		if bad["ok"] != false || bad["error"].(map[string]any)["code"] != domain.ErrCodeRpcBadParams {
+			t.Fatalf("%s must return rpc.bad_params, got %+v", body, bad)
+		}
+	}
+
+	saved := callRPC(t, testServer, `{"method":"settings.save","params":{"theme":"dark","ui_scale":200,"grid_line":0}}`)
+	if saved["ok"] != true {
+		t.Fatalf("settings.save failed: %+v", saved)
+	}
+	savedData := saved["data"].(map[string]any)
+	if savedData["theme"] != "dark" || savedData["ui_scale"] != float64(150) ||
+		savedData["grid_line"] != float64(0) || savedData["header_types"] != true {
+		t.Fatalf("settings.save did not normalize/preserve fields: %+v", savedData)
+	}
+
+	loaded := callRPC(t, testServer, `{"method":"settings.get"}`)
+	loadedData := loaded["data"].(map[string]any)
+	if loadedData["exists"] != true {
+		t.Fatalf("settings.get after save must report exists=true, got %+v", loadedData)
+	}
+	loadedSettings := loadedData["settings"].(map[string]any)
+	if loadedSettings["theme"] != "dark" || loadedSettings["ui_scale"] != float64(150) ||
+		loadedSettings["grid_line"] != float64(0) {
+		t.Fatalf("settings.get roundtrip mismatch: %+v", loadedSettings)
+	}
+}

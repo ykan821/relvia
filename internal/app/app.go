@@ -19,6 +19,7 @@ import (
 	"github.com/ykan821/relvia/internal/service/metadata"
 	"github.com/ykan821/relvia/internal/service/query"
 	"github.com/ykan821/relvia/internal/service/relation"
+	"github.com/ykan821/relvia/internal/service/settings"
 	"github.com/ykan821/relvia/internal/service/structure"
 	"github.com/ykan821/relvia/internal/service/system"
 	"github.com/ykan821/relvia/internal/store"
@@ -31,6 +32,7 @@ type App struct {
 	Metadata   *metadata.Service
 	Query      *query.Service
 	Relation   *relation.Service
+	Settings   *settings.Service
 	Structure  *structure.Service
 
 	store   *store.Store
@@ -61,6 +63,7 @@ func New(dataDir string) (*App, error) {
 		Metadata:   metadata.New(resolver),
 		Query:      query.New(resolver, cancels),
 		Relation:   relation.New(storeInstance, resolver),
+		Settings:   settings.New(storeInstance),
 		Structure:  structure.New(resolver, cancels),
 		store:      storeInstance,
 		manager:    manager,

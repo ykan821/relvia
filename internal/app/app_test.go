@@ -21,6 +21,7 @@ func TestNewAssemblesAndCloses(t *testing.T) {
 		"Metadata":   application.Metadata,
 		"Query":      application.Query,
 		"Relation":   application.Relation,
+		"Settings":   application.Settings,
 	} {
 		if service == nil {
 			t.Errorf("%s service must be wired", name)

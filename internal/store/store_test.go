@@ -189,6 +189,74 @@ func TestMigrationsIdempotent(t *testing.T) {
 	}
 }
 
+func TestUserSettingsPersistenceAndCorruptRecovery(t *testing.T) {
+	ctx := context.Background()
+	store := openTestStore(t)
+
+	initial, err := store.GetSettings(ctx)
+	if err != nil {
+		t.Fatalf("initial get: %v", err)
+	}
+	if initial.Exists {
+		t.Fatal("fresh store must report Exists=false")
+	}
+
+	custom := domain.DefaultAppSettings()
+	custom.Locale = "zh"
+	custom.Theme = "dark"
+	custom.GridLine = 0
+	custom.HeaderTypes = false
+	batch := 250
+	custom.ExportOptions = &domain.ExportOptionsSettings{
+		Format:    "sql",
+		BatchRows: &batch,
+		DDL:       true,
+	}
+
+	saved, err := store.SaveSettings(ctx, custom)
+	if err != nil {
+		t.Fatalf("save settings: %v", err)
+	}
+	loaded, err := store.GetSettings(ctx)
+	if err != nil {
+		t.Fatalf("get settings: %v", err)
+	}
+	if !loaded.Exists {
+		t.Fatal("saved settings must report Exists=true")
+	}
+	if loaded.Settings.Locale != "zh" || loaded.Settings.Theme != "dark" ||
+		loaded.Settings.GridLine != 0 || loaded.Settings.HeaderTypes ||
+		loaded.Settings.ExportOptions == nil || *loaded.Settings.ExportOptions.BatchRows != 250 {
+		t.Fatalf("roundtrip mismatch: got %+v, saved %+v", loaded.Settings, saved)
+	}
+
+	// Upsert keeps a single row for ownerLocal.
+	custom.Theme = "light"
+	if _, err := store.SaveSettings(ctx, custom); err != nil {
+		t.Fatalf("update settings: %v", err)
+	}
+	var count int
+	if err := store.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM user_settings`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("upsert duplicated user_settings rows: %d", count)
+	}
+
+	// A corrupted payload in SQLite must degrade to defaults instead of
+	// failing startup reads.
+	if _, err := store.db.ExecContext(ctx, `UPDATE user_settings SET payload = '{broken' WHERE owner = ?`, ownerLocal); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := store.GetSettings(ctx)
+	if err != nil {
+		t.Fatalf("corrupt payload must not fail GetSettings: %v", err)
+	}
+	if recovered.Exists || recovered.Settings.Theme != "system" || recovered.Settings.PageSize != domain.MaxPageLimit {
+		t.Fatalf("corrupt payload recovery mismatch: %+v", recovered)
+	}
+}
+
 func isNotFound(t *testing.T, err error) bool {
 	t.Helper()
 	var coded *domain.Error
