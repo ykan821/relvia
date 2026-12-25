@@ -860,7 +860,8 @@ watch(
       schedule()
     })
     observer.observe(el, {
-      box: 'devicePixelContentBoxSize' in ResizeObserverEntry.prototype
+      box: typeof ResizeObserverEntry !== 'undefined' &&
+        'devicePixelContentBoxSize' in ResizeObserverEntry.prototype
         ? 'device-pixel-content-box'
         : 'content-box',
     })
