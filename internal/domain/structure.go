@@ -2,8 +2,8 @@ package domain
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
-	"strings"
 )
 
 // Statement kinds of a structure plan (the display wording).
@@ -226,12 +226,21 @@ type StructurePlan struct {
 }
 
 // ConfirmHash derives a plan's confirmation token: one SHA-256 over
-// the statements' SQL in execution order. Apply replans and compares —
-// a current table that changed underneath the review yields a different
-// hash and the apply refuses.
+// the statements' SQL in execution order, length-prefixed so embedded
+// newlines or special characters cannot collide across statement
+// boundaries. Apply replans and compares — a current table that changed
+// underneath the review yields a different hash and the apply refuses.
 func ConfirmHash(statements []string) string {
-	digest := sha256.Sum256([]byte(strings.Join(statements, "\n")))
-	return hex.EncodeToString(digest[:])
+	hasher := sha256.New()
+	var lengthBuf [8]byte
+	binary.BigEndian.PutUint64(lengthBuf[:], uint64(len(statements)))
+	hasher.Write(lengthBuf[:])
+	for _, statement := range statements {
+		binary.BigEndian.PutUint64(lengthBuf[:], uint64(len(statement)))
+		hasher.Write(lengthBuf[:])
+		hasher.Write([]byte(statement))
+	}
+	return hex.EncodeToString(hasher.Sum(nil))
 }
 
 // Statement outcomes of a structure apply.

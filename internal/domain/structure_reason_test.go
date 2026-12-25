@@ -129,3 +129,23 @@ func driverCallSiteReasons(t *testing.T, consts map[string]string) map[string]bo
 	}
 	return used
 }
+
+func TestConfirmHashSeparatesStatementBoundaries(t *testing.T) {
+	pairs := [][2][]string{
+		{{"A\nB"}, {"A", "B"}},
+		{{"A", "B\nC"}, {"A\nB", "C"}},
+		{{"A\x00B"}, {"A", "B"}},
+		{{""}, {}},
+		{{"", ""}, {"\n"}},
+	}
+	for _, pair := range pairs {
+		left := ConfirmHash(pair[0])
+		right := ConfirmHash(pair[1])
+		if left == right {
+			t.Errorf("ConfirmHash collided for %q vs %q: %s", pair[0], pair[1], left)
+		}
+	}
+	if ConfirmHash([]string{"ALTER TABLE `s`.`t` COMMENT 'a\nb'"}) != ConfirmHash([]string{"ALTER TABLE `s`.`t` COMMENT 'a\nb'"}) {
+		t.Fatal("ConfirmHash must be deterministic for identical statements")
+	}
+}
