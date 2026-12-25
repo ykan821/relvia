@@ -985,17 +985,11 @@ const {
 // filter/order snapshot is taken at open time — tab edits under an
 // open window never drift into its run. ---
 const exportWizard = ref(false)
-const exportSnapshot = ref<Pick<QueryParams, 'where' | 'filter' | 'order'> & { scope?: string }>({})
+const exportSnapshot = ref<Pick<QueryParams, 'where' | 'filter' | 'order'>>({})
 function openExportWizard(): void {
   if (!successful.value || loading.value) return
   const { where, filter, order } = successful.value
-  const scope = [
-    heading.value,
-    where || filter ? t('filter.exportMatches') : t('filter.exportAll'),
-    resultSummary.value,
-    t('filter.exportSaved'),
-  ].join('\n')
-  exportSnapshot.value = { where, filter, order, scope }
+  exportSnapshot.value = { where, filter, order }
   exportWizard.value = true
 }
 
@@ -1855,7 +1849,6 @@ onMounted(async () => {
       :table="tab.table"
       :where="exportSnapshot.where"
       :filter="exportSnapshot.filter"
-      :scope="exportSnapshot.scope"
       :order="exportSnapshot.order"
       :tab-id="tab.id"
       @close="exportWizard = false"

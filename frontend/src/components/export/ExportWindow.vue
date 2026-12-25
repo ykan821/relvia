@@ -54,7 +54,6 @@ const props = defineProps<{
   where?: string
   filter?: FilterNode
   order?: SortTerm[]
-  scope?: string
   /** The host tab's id; absent on the tree host. */
   tabId?: string
 }>()
@@ -420,7 +419,6 @@ async function stop(): Promise<void> {
          readout and footer never move. Rows that can outgrow the
          frame truncate or scroll inside it. -->
     <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
-      <p v-if="scope" class="max-h-24 shrink-0 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">{{ scope }}</p>
       <div class="flex shrink-0 flex-col gap-1">
         <p class="text-3xs font-semibold uppercase tracking-wide text-muted-foreground/60">
           {{ t('export.format') }}
